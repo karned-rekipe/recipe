@@ -79,9 +79,14 @@ Le lot est explicitement **non atomique**. Une modification concurrente peut
 survenir après la prévalidation : les éléments déjà écrits restent appliqués et
 l'élément en conflit est signalé individuellement. La réponse fournit pour
 chaque opération un statut (`preview`, `applied`, `unchanged`, `conflict`,
-`not_found`, `invalid_reference` ou `invalid`). Pour reprendre une campagne,
-le client renvoie uniquement les éléments en échec avec leur version relue ;
-il ne renvoie pas les succès.
+`not_found`, `invalid_reference`, `invalid`, `indeterminate` ou
+`not_attempted`). Une écriture terminée porte `persistence: confirmed`, même si
+l'hydratation de sa réponse échoue. Une erreur de stockage inattendue est
+conservativement marquée `indeterminate` et arrête le traitement ; les éléments
+suivants sont marqués `not_attempted`. Pour reprendre une campagne, le client
+relit d'abord les éléments `indeterminate`, puis renvoie uniquement les échecs
+et les éléments non tentés avec leur version courante ; il ne renvoie pas les
+succès confirmés.
 
 Séquence recommandée :
 

@@ -359,6 +359,9 @@ class IngredientMCP:
                     "applied_count": 0,
                     "unchanged_count": 0,
                     "error_count": sum(1 for result in results if "error" in result),
+                    "indeterminate_count": 0,
+                    "not_attempted_count": 0,
+                    "hydration_error_count": 0,
                     "results": results,
                 }
 
@@ -370,12 +373,18 @@ class IngredientMCP:
                     "applied_count": 0,
                     "unchanged_count": 0,
                     "error_count": 0,
+                    "indeterminate_count": 0,
+                    "not_attempted_count": 0,
+                    "hydration_error_count": 0,
                     "results": results,
                 }
 
             applied_count = 0
             unchanged_count = 0
             error_count = 0
+            indeterminate_count = 0
+            not_attempted_count = 0
+            hydration_error_count = 0
             for index, operation_result in enumerate(results):
                 operation, command, preview = validated[index]
                 try:
@@ -400,21 +409,53 @@ class IngredientMCP:
                     })
                     error_count += 1
                     continue
+                except Exception as exc:
+                    operation_result.clear()
+                    operation_result.update({
+                        "index": index,
+                        "ingredient_uuid": str(operation.ingredient_uuid),
+                        "status": "indeterminate",
+                        "persistence": "indeterminate",
+                        "error": str(exc),
+                    })
+                    error_count += 1
+                    indeterminate_count += 1
+                    for remaining_index in range(index + 1, len(results)):
+                        remaining_operation = validated[remaining_index][0]
+                        results[remaining_index] = {
+                            "index": remaining_index,
+                            "ingredient_uuid": str(remaining_operation.ingredient_uuid),
+                            "status": "not_attempted",
+                            "persistence": "not_attempted",
+                            "error": "Batch stopped after an indeterminate persistence error",
+                        }
+                        not_attempted_count += 1
+                    break
 
-                hydrated = await service.hydrate_ingredient(updated)
                 status = "applied" if changed_fields else "unchanged"
                 operation_result.update({
                     "status": status,
+                    "persistence": "confirmed",
                     "changed_fields": list(changed_fields),
                     "version": updated.version,
-                    "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
                 })
                 operation_result.pop("current_version", None)
                 operation_result.pop("proposed_version", None)
+                operation_result.pop("ingredient", None)
                 if changed_fields:
                     applied_count += 1
                 else:
                     unchanged_count += 1
+                try:
+                    hydrated = await service.hydrate_ingredient(updated)
+                    operation_result["ingredient"] = IngredientSchema.model_validate(
+                        hydrated
+                    ).model_dump(mode="json")
+                except Exception as exc:
+                    operation_result["ingredient"] = None
+                    operation_result["hydration"] = "failed"
+                    operation_result["hydration_error"] = str(exc)
+                    hydration_error_count += 1
 
             return {
                 "dry_run": False,
@@ -423,6 +464,9 @@ class IngredientMCP:
                 "applied_count": applied_count,
                 "unchanged_count": unchanged_count,
                 "error_count": error_count,
+                "indeterminate_count": indeterminate_count,
+                "not_attempted_count": not_attempted_count,
+                "hydration_error_count": hydration_error_count,
                 "results": results,
             }
 

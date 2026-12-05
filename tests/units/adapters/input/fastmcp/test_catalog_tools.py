@@ -517,6 +517,103 @@ async def test_ingredient_assignment_batch_can_resume_only_failed_items(
     assert reread_second is not None and reread_second.version == 3
 
 
+async def test_ingredient_assignment_batch_reports_indeterminate_and_not_attempted(
+    assignment_mcp,
+    monkeypatch,
+) -> None:
+    client, service, ingredient, second, rayon, _ = assignment_mcp
+    third = await service.create(Ingredient(name="Curcuma"))
+    original_patch = service.patch_catalog_assignment
+
+    async def patch_with_storage_failure(ingredient_uuid, command, expected_version=None):
+        if ingredient_uuid == second.uuid:
+            raise RuntimeError("storage unavailable")
+        return await original_patch(ingredient_uuid, command, expected_version)
+
+    monkeypatch.setattr(service, "patch_catalog_assignment", patch_with_storage_failure)
+    result = _data(await client.call_tool(
+        "patch_ingredient_catalog_assignments_batch",
+        {
+            "operations": [
+                {
+                    "ingredient_uuid": str(ingredient.uuid),
+                    "patch": {"rayon_uuid": str(rayon.uuid)},
+                    "expected_version": 1,
+                },
+                {
+                    "ingredient_uuid": str(second.uuid),
+                    "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000431"},
+                    "expected_version": 1,
+                },
+                {
+                    "ingredient_uuid": str(third.uuid),
+                    "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000432"},
+                    "expected_version": 1,
+                },
+            ],
+            "dry_run": False,
+        },
+    ))
+
+    reread_first = await service.read(ingredient.uuid)
+    reread_second = await service.read(second.uuid)
+    reread_third = await service.read(third.uuid)
+    assert result["applied_count"] == 1
+    assert result["error_count"] == 1
+    assert result["indeterminate_count"] == 1
+    assert result["not_attempted_count"] == 1
+    assert [item["status"] for item in result["results"]] == [
+        "applied",
+        "indeterminate",
+        "not_attempted",
+    ]
+    assert result["results"][0]["persistence"] == "confirmed"
+    assert result["results"][1]["persistence"] == "indeterminate"
+    assert result["results"][2]["persistence"] == "not_attempted"
+    assert reread_first is not None and reread_first.version == 2
+    assert reread_second is not None and reread_second.version == 1
+    assert reread_third is not None and reread_third.version == 1
+
+
+async def test_ingredient_assignment_batch_keeps_confirmed_write_when_hydration_fails(
+    assignment_mcp,
+    monkeypatch,
+) -> None:
+    client, service, ingredient, _, rayon, _ = assignment_mcp
+    original_hydrate = service.hydrate_ingredient
+    hydration_calls = 0
+
+    async def hydrate_with_post_write_failure(item, suggested_media_profile=None):
+        nonlocal hydration_calls
+        hydration_calls += 1
+        if hydration_calls == 2:
+            raise RuntimeError("hydration unavailable")
+        return await original_hydrate(item, suggested_media_profile)
+
+    monkeypatch.setattr(service, "hydrate_ingredient", hydrate_with_post_write_failure)
+    result = _data(await client.call_tool(
+        "patch_ingredient_catalog_assignments_batch",
+        {
+            "operations": [{
+                "ingredient_uuid": str(ingredient.uuid),
+                "patch": {"rayon_uuid": str(rayon.uuid)},
+                "expected_version": 1,
+            }],
+            "dry_run": False,
+        },
+    ))
+
+    reread = await service.read(ingredient.uuid)
+    assert result["applied_count"] == 1
+    assert result["error_count"] == 0
+    assert result["hydration_error_count"] == 1
+    assert result["results"][0]["status"] == "applied"
+    assert result["results"][0]["persistence"] == "confirmed"
+    assert result["results"][0]["hydration"] == "failed"
+    assert result["results"][0]["ingredient"] is None
+    assert reread is not None and reread.version == 2
+
+
 async def test_ingredient_mcp_generates_reviewable_image_suggestion(client) -> None:
     created = _data(await client.call_tool("create_ingredient", {"name": "Carotte"}))
 
