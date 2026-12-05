@@ -19,6 +19,18 @@ class MongoDBIngredientRepository(MongoDBRepository[Ingredient], IngredientRepos
         doc["_id"] = doc.pop("uuid")
         return doc
 
+    async def update_if_version(self, entity: Ingredient, expected_version: int) -> bool:
+        async with self._collection() as col:
+            result = await col.replace_one(
+                {
+                    "_id": str(entity.uuid),
+                    "version": expected_version,
+                    "deleted_at": None,
+                },
+                self._to_doc(entity),
+            )
+        return result.matched_count == 1
+
     async def find_by_name(self, name: str) -> list[Ingredient]:
         async with self._collection() as col:
             escaped_name = re.escape(name)

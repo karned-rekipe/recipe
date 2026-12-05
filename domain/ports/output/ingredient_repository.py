@@ -7,6 +7,11 @@ from uuid6 import UUID
 
 class IngredientRepository(Repository[Ingredient]):
     @abstractmethod
+    async def update_if_version(self, entity: Ingredient, expected_version: int) -> bool:
+        """Replace an active ingredient only when its stored version matches."""
+        pass
+
+    @abstractmethod
     async def find_by_name(self, name: str) -> list[Ingredient]:
         pass
 

@@ -5,10 +5,20 @@ from uuid6 import UUID
 from adapters.input.fastmcp.authorization import DELETE_SCOPE, IMAGE_GENERATE_SCOPE, WRITE_SCOPE, secure_tool
 from adapters.input.fastmcp.dependencies import inject_tenant_uri
 from adapters.input.schemas.ingredient_enrichment_suggestion_schema import IngredientEnrichmentSuggestionSchema
-from adapters.input.schemas.ingredient_schema import IngredientSchema
+from adapters.input.schemas.ingredient_schema import (
+    IngredientCatalogAssignmentOperationSchema,
+    IngredientCatalogAssignmentPatchSchema,
+    IngredientSchema,
+)
 from adapters.input.schemas.recipe_schema import RecipeSchema
+from application.commands import IngredientCatalogAssignmentPatchCommand
 from application.services.ingredient_enrichment_suggestion_service import IngredientEnrichmentSuggestionService
-from application.services.ingredient_service import IngredientService
+from application.services.ingredient_service import (
+    IngredientCatalogAssignmentNotFoundError,
+    IngredientCatalogAssignmentVersionConflictError,
+    IngredientReferenceError,
+    IngredientService,
+)
 from application.services.recipe_service import RecipeService
 from arclith.domain.ports.logger import Logger
 from domain.models.ingredient import Ingredient
@@ -56,6 +66,49 @@ class IngredientMCP:
                 else {}
             )
             return await service.hydrate_ingredients(items, suggested_media_profiles)
+
+        def assignment_command(
+            patch: IngredientCatalogAssignmentPatchSchema,
+        ) -> IngredientCatalogAssignmentPatchCommand:
+            values: dict = {}
+            if "rayon_uuid" in patch.model_fields_set:
+                values["rayon_uuid"] = (
+                    to_uuid6(patch.rayon_uuid) if patch.rayon_uuid is not None else None
+                )
+            if "main_supplier_uuid" in patch.model_fields_set:
+                values["main_supplier_uuid"] = (
+                    to_uuid6(patch.main_supplier_uuid)
+                    if patch.main_supplier_uuid is not None
+                    else None
+                )
+            if "secondary_supplier_uuids" in patch.model_fields_set:
+                values["secondary_supplier_uuids"] = [
+                    to_uuid6(uuid) for uuid in patch.secondary_supplier_uuids
+                ]
+            return IngredientCatalogAssignmentPatchCommand.model_validate(values)
+
+        async def assignment_result(
+            ingredient: Ingredient,
+            changed_fields: tuple[str, ...],
+            *,
+            status: str,
+        ) -> dict:
+            hydrated = await service.hydrate_ingredient(ingredient)
+            return {
+                "status": status,
+                "changed_fields": list(changed_fields),
+                "version": ingredient.version,
+                "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
+            }
+
+        def assignment_error(exc: Exception) -> tuple[str, str]:
+            if isinstance(exc, IngredientCatalogAssignmentNotFoundError):
+                return "not_found", exc.args[0]
+            if isinstance(exc, IngredientCatalogAssignmentVersionConflictError):
+                return "conflict", str(exc)
+            if isinstance(exc, IngredientReferenceError):
+                return "invalid_reference", str(exc)
+            return "invalid", str(exc)
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def create_ingredient(
@@ -146,6 +199,232 @@ class IngredientMCP:
             ))
             logger.info("✅ Ingredient updated via MCP", uuid=uuid, name=result.name)
             return IngredientSchema.model_validate(result).model_dump()
+
+        @secure_tool(self._mcp, WRITE_SCOPE)
+        async def patch_ingredient_catalog_assignment(
+                ingredient_uuid: Annotated[
+                    str,
+                    Field(
+                        description="Ingredient UUID returned by list_ingredients or get_ingredient.",
+                        examples=["01951234-5678-7abc-def0-123456789abc"],
+                    ),
+                ],
+                patch: Annotated[
+                    IngredientCatalogAssignmentPatchSchema,
+                    Field(
+                        description=(
+                            "Assignment-only patch. Omitted fields are preserved, null removes rayon/main supplier, "
+                            "and [] clears secondary suppliers."
+                        )
+                    ),
+                ],
+                expected_version: Annotated[
+                    int | None,
+                    Field(
+                        default=None,
+                        ge=1,
+                        description="Version returned by the last read; stale versions are rejected without writing.",
+                    ),
+                ] = None,
+                ctx: fastmcp.Context | None = None,
+        ) -> dict:
+            """Patch only an ingredient's rayon and supplier assignments.
+
+            Resolve the ingredient with list_ingredients/get_ingredient and the rayon with
+            list_ingredient_rayons before writing. Supplier names must be resolved through
+            Shopping MCP; Recipe never calls Shopping directly. The response is a hydrated
+            persistent reread equivalent with the new version.
+
+            Examples:
+            - classify by rayon: {"patch": {"rayon_uuid": "..."}}
+            - remove main supplier: {"patch": {"main_supplier_uuid": null}}
+            - clear secondary suppliers: {"patch": {"secondary_supplier_uuids": []}}
+            """
+            await inject_tenant_uri(ctx)
+            updated, changed_fields = await service.patch_catalog_assignment(
+                to_uuid6(StdUUID(ingredient_uuid)),
+                assignment_command(patch),
+                expected_version,
+            )
+            result = await assignment_result(
+                updated,
+                changed_fields,
+                status="applied" if changed_fields else "unchanged",
+            )
+            logger.info(
+                "Ingredient catalog assignment patched via MCP",
+                uuid=ingredient_uuid,
+                status=result["status"],
+                version=result["version"],
+            )
+            return result
+
+        @secure_tool(self._mcp, WRITE_SCOPE)
+        async def patch_ingredient_catalog_assignments_batch(
+                operations: Annotated[
+                    list[IngredientCatalogAssignmentOperationSchema],
+                    Field(
+                        min_length=1,
+                        max_length=500,
+                        description="Unique ingredient operations. Retry only failed items from a partial result.",
+                    ),
+                ],
+                dry_run: Annotated[
+                    bool,
+                    Field(
+                        default=True,
+                        description="When true, validate and preview every operation without writing.",
+                    ),
+                ] = True,
+                ctx: fastmcp.Context | None = None,
+        ) -> dict:
+            """Validate or apply a resumable batch of assignment-only ingredient patches.
+
+            The batch is deliberately non-atomic. Every ingredient, version and Recipe-owned
+            rayon reference is validated before the first write. Validation errors abort the
+            whole batch without mutation. A concurrent change can still make a later item fail
+            after earlier items succeeded; the detailed result identifies exactly which failed
+            items to retry, without resending successes. `dry_run=true` never mutates data.
+
+            Example operation:
+            {"ingredient_uuid": "...", "patch": {"rayon_uuid": "..."}, "expected_version": 3}
+            """
+            await inject_tenant_uri(ctx)
+            uuid_counts: dict[str, int] = {}
+            for operation in operations:
+                key = str(operation.ingredient_uuid)
+                uuid_counts[key] = uuid_counts.get(key, 0) + 1
+
+            validated: dict[int, tuple] = {}
+            results: list[dict] = []
+            validation_failed = False
+            for index, operation in enumerate(operations):
+                ingredient_uuid = to_uuid6(operation.ingredient_uuid)
+                operation_result: dict = {
+                    "index": index,
+                    "ingredient_uuid": str(operation.ingredient_uuid),
+                }
+                if uuid_counts[str(operation.ingredient_uuid)] > 1:
+                    operation_result.update({
+                        "status": "invalid",
+                        "error": "Duplicate ingredient_uuid in batch",
+                    })
+                    validation_failed = True
+                    results.append(operation_result)
+                    continue
+
+                try:
+                    command = assignment_command(operation.patch)
+                    preview = await service.preview_catalog_assignment_patch(
+                        ingredient_uuid,
+                        command,
+                        operation.expected_version,
+                    )
+                except (
+                    IngredientCatalogAssignmentNotFoundError,
+                    IngredientCatalogAssignmentVersionConflictError,
+                    IngredientReferenceError,
+                    ValueError,
+                ) as exc:
+                    status, message = assignment_error(exc)
+                    operation_result.update({"status": status, "error": message})
+                    validation_failed = True
+                    results.append(operation_result)
+                    continue
+
+                validated[index] = (operation, command, preview)
+                hydrated = await service.hydrate_ingredient(preview.proposed)
+                operation_result.update({
+                    "status": "preview" if dry_run else "validated",
+                    "changed_fields": list(preview.changed_fields),
+                    "current_version": preview.current.version,
+                    "proposed_version": (
+                        preview.current.version + 1
+                        if preview.changed_fields
+                        else preview.current.version
+                    ),
+                    "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
+                })
+                results.append(operation_result)
+
+            if validation_failed:
+                for result in results:
+                    if result["status"] == "validated":
+                        result["status"] = "not_applied"
+                        result["error"] = "Batch validation failed; no operation was written"
+                return {
+                    "dry_run": dry_run,
+                    "atomicity": "non_atomic",
+                    "aborted_before_write": True,
+                    "applied_count": 0,
+                    "unchanged_count": 0,
+                    "error_count": sum(1 for result in results if "error" in result),
+                    "results": results,
+                }
+
+            if dry_run:
+                return {
+                    "dry_run": True,
+                    "atomicity": "non_atomic",
+                    "aborted_before_write": False,
+                    "applied_count": 0,
+                    "unchanged_count": 0,
+                    "error_count": 0,
+                    "results": results,
+                }
+
+            applied_count = 0
+            unchanged_count = 0
+            error_count = 0
+            for index, operation_result in enumerate(results):
+                operation, command, preview = validated[index]
+                try:
+                    updated, changed_fields = await service.patch_catalog_assignment(
+                        to_uuid6(operation.ingredient_uuid),
+                        command,
+                        operation.expected_version or preview.current.version,
+                    )
+                except (
+                    IngredientCatalogAssignmentNotFoundError,
+                    IngredientCatalogAssignmentVersionConflictError,
+                    IngredientReferenceError,
+                    ValueError,
+                ) as exc:
+                    status, message = assignment_error(exc)
+                    operation_result.clear()
+                    operation_result.update({
+                        "index": index,
+                        "ingredient_uuid": str(operation.ingredient_uuid),
+                        "status": status,
+                        "error": message,
+                    })
+                    error_count += 1
+                    continue
+
+                hydrated = await service.hydrate_ingredient(updated)
+                status = "applied" if changed_fields else "unchanged"
+                operation_result.update({
+                    "status": status,
+                    "changed_fields": list(changed_fields),
+                    "version": updated.version,
+                    "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
+                })
+                operation_result.pop("current_version", None)
+                operation_result.pop("proposed_version", None)
+                if changed_fields:
+                    applied_count += 1
+                else:
+                    unchanged_count += 1
+
+            return {
+                "dry_run": False,
+                "atomicity": "non_atomic",
+                "aborted_before_write": False,
+                "applied_count": applied_count,
+                "unchanged_count": unchanged_count,
+                "error_count": error_count,
+                "results": results,
+            }
 
         @secure_tool(self._mcp, DELETE_SCOPE)
         async def delete_ingredient(

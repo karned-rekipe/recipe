@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from uuid import UUID as StdUUID
 
 from arclith.adapters.input.schemas.base_schema import BaseSchema
@@ -99,6 +99,43 @@ class IngredientPatchSchema(BaseModel):
             if not 1 <= int(score) <= 3:
                 raise ValueError(f"Season score must be between 1 and 3, got {score}")
         return {int(k): int(val) for k, val in v.items()}
+
+
+class IngredientCatalogAssignmentPatchSchema(BaseModel):
+    """Partial Recipe-owned catalog assignment patch with explicit null semantics."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rayon_uuid: StdUUID | None = Field(
+        default=None,
+        description="Omit to preserve the rayon; send null to remove it; otherwise send a rayon UUID from list_ingredient_rayons.",
+    )
+    main_supplier_uuid: StdUUID | None = Field(
+        default=None,
+        description="Omit to preserve the main supplier; send null to remove it; resolve names through Shopping MCP first.",
+    )
+    secondary_supplier_uuids: list[StdUUID] = Field(
+        default_factory=list,
+        description="Omit to preserve secondary suppliers; send [] to clear them; resolve names through Shopping MCP first.",
+    )
+
+    @model_validator(mode="after")
+    def require_one_assignment(self) -> "IngredientCatalogAssignmentPatchSchema":
+        if not self.model_fields_set:
+            raise ValueError("At least one catalog assignment field must be provided")
+        return self
+
+
+class IngredientCatalogAssignmentOperationSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ingredient_uuid: StdUUID = Field(description="Ingredient UUID returned by list_ingredients or get_ingredient.")
+    patch: IngredientCatalogAssignmentPatchSchema
+    expected_version: int | None = Field(
+        default=None,
+        ge=1,
+        description="Optional version returned by the last read. A stale version is rejected without writing.",
+    )
 
 
 class IngredientUpdateSchema(IngredientCreateSchema):

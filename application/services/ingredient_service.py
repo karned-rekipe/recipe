@@ -1,5 +1,8 @@
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
+from application.commands import IngredientCatalogAssignmentPatchCommand
 from application.use_cases import FindIngredientByNameUseCase
 from arclith import BaseService, Logger
 from domain.models.catalog_normalization import normalize_catalog_name
@@ -18,6 +21,27 @@ from uuid6 import UUID
 
 class IngredientReferenceError(ValueError):
     """Raised when an ingredient references an unknown catalog setting."""
+
+
+class IngredientCatalogAssignmentNotFoundError(KeyError):
+    """Raised when a catalog assignment targets a missing or deleted ingredient."""
+
+
+class IngredientCatalogAssignmentVersionConflictError(RuntimeError):
+    """Raised when an ingredient changed after the caller last read it."""
+
+    def __init__(self, *, expected_version: int, current_version: int | None) -> None:
+        self.expected_version = expected_version
+        self.current_version = current_version
+        current = "missing" if current_version is None else f"v{current_version}"
+        super().__init__(f"Version mismatch: expected v{expected_version}, current {current}")
+
+
+@dataclass(frozen=True)
+class IngredientCatalogAssignmentPreview:
+    current: Ingredient
+    proposed: Ingredient
+    changed_fields: tuple[str, ...]
 
 
 class IngredientDuplicateMergeError(ValueError):
@@ -97,6 +121,79 @@ class IngredientService(BaseService[Ingredient]):
     async def update(self, entity: Ingredient) -> Ingredient:
         await self._ensure_references_exist(entity)
         return await super().update(entity)
+
+    async def preview_catalog_assignment_patch(
+        self,
+        ingredient_uuid: UUID,
+        patch: IngredientCatalogAssignmentPatchCommand,
+        expected_version: int | None = None,
+    ) -> IngredientCatalogAssignmentPreview:
+        """Validate an assignment-only patch without mutating persistent state."""
+        current = await self.read(ingredient_uuid)
+        if current is None:
+            raise IngredientCatalogAssignmentNotFoundError(
+                f"Ingredient with uuid {ingredient_uuid} not found"
+            )
+        if expected_version is not None and current.version != expected_version:
+            raise IngredientCatalogAssignmentVersionConflictError(
+                expected_version=expected_version,
+                current_version=current.version,
+            )
+
+        updates = patch.updates()
+        current_data = current.model_dump(mode="python", exclude_computed_fields=True)
+        proposed = Ingredient.model_validate({**current_data, **updates})
+        await self._ensure_references_exist(proposed)
+        changed_fields = tuple(
+            field_name
+            for field_name in updates
+            if getattr(current, field_name) != getattr(proposed, field_name)
+        )
+        return IngredientCatalogAssignmentPreview(
+            current=current,
+            proposed=proposed,
+            changed_fields=changed_fields,
+        )
+
+    async def patch_catalog_assignment(
+        self,
+        ingredient_uuid: UUID,
+        patch: IngredientCatalogAssignmentPatchCommand,
+        expected_version: int | None = None,
+    ) -> tuple[Ingredient, tuple[str, ...]]:
+        """Apply an assignment-only patch using an atomic optimistic lock."""
+        preview = await self.preview_catalog_assignment_patch(
+            ingredient_uuid,
+            patch,
+            expected_version,
+        )
+        if not preview.changed_fields:
+            return preview.current, ()
+
+        now = datetime.now(timezone.utc)
+        updated = preview.proposed.model_copy(
+            update={
+                "updated_at": now,
+                "version": preview.current.version + 1,
+            }
+        )
+        if await self._ingredient_repo.update_if_version(
+            updated,
+            preview.current.version,
+        ):
+            self._logger.info(
+                "Ingredient catalog assignment patched",
+                uuid=str(ingredient_uuid),
+                changed_fields=list(preview.changed_fields),
+                version=updated.version,
+            )
+            return updated, preview.changed_fields
+
+        latest = await self.read(ingredient_uuid)
+        raise IngredientCatalogAssignmentVersionConflictError(
+            expected_version=preview.current.version,
+            current_version=latest.version if latest is not None else None,
+        )
 
     async def find_by_name(self, name: str) -> list[Ingredient]:
         return await self._find_by_name_uc.execute(name)

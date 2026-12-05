@@ -5,6 +5,13 @@ from uuid6 import UUID
 
 
 class InMemoryIngredientRepository(InMemoryRepository[Ingredient], IngredientRepository):
+    async def update_if_version(self, entity: Ingredient, expected_version: int) -> bool:
+        current = self._store.get(entity.uuid)
+        if current is None or current.is_deleted or current.version != expected_version:
+            return False
+        self._store[entity.uuid] = entity
+        return True
+
     async def find_by_name(self, name: str) -> list[Ingredient]:
         return [i for i in self._store.values() if name.lower() in i.name.lower() and not i.is_deleted]
 
