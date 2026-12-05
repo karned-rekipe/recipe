@@ -1,6 +1,7 @@
 import pytest
 
 from adapters.input.schemas.ingredient_schema import (
+    IngredientCatalogAssignmentPatchSchema,
     IngredientCreateSchema,
     IngredientPatchSchema,
     IngredientSchema,
@@ -71,6 +72,21 @@ def test_patch_schema_all_none():
     assert s.main_supplier_uuid is None
     assert s.secondary_supplier_uuids is None
     assert s.season_months is None
+
+
+def test_catalog_assignment_patch_distinguishes_omitted_null_and_empty_list():
+    rayon_only = IngredientCatalogAssignmentPatchSchema(rayon_uuid=RAYON_UUID)
+    remove_main = IngredientCatalogAssignmentPatchSchema(main_supplier_uuid=None)
+    clear_secondary = IngredientCatalogAssignmentPatchSchema(secondary_supplier_uuids=[])
+
+    assert rayon_only.model_fields_set == {"rayon_uuid"}
+    assert remove_main.model_fields_set == {"main_supplier_uuid"}
+    assert clear_secondary.model_fields_set == {"secondary_supplier_uuids"}
+
+
+def test_catalog_assignment_patch_rejects_empty_payload():
+    with pytest.raises(ValueError, match="At least one catalog assignment field"):
+        IngredientCatalogAssignmentPatchSchema()
 
 
 def test_patch_schema_partial():

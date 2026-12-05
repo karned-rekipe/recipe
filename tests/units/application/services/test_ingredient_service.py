@@ -2,13 +2,19 @@ import pytest
 from unittest.mock import AsyncMock
 
 from adapters.output.memory.repositories.ingredient_repository import InMemoryIngredientRepository
+from adapters.output.memory.repositories.ingredient_rayon_repository import InMemoryIngredientRayonRepository
+from application.commands import IngredientCatalogAssignmentPatchCommand
 from application.services.ingredient_service import (
+    IngredientCatalogAssignmentNotFoundError,
+    IngredientCatalogAssignmentVersionConflictError,
     IngredientImageGenerationUnavailableError,
+    IngredientReferenceError,
     IngredientService,
 )
 from domain.models.ingredient import Ingredient
 from domain.models.ingredient_ai_enrichment import IngredientAIEnrichment
 from domain.models.ingredient_image_generation import IngredientImageGeneration
+from domain.models.ingredient_rayon import IngredientRayon
 from domain.ports.output.ingredient_image_generation_agent import IngredientImageGenerationAgent
 
 GROUP_UUID = "01951234-5678-7abc-def0-000000000201"
@@ -53,6 +59,167 @@ async def test_update(service):
     updated = await service.update(ingredient.model_copy(update={"name": "Tomate cerise"}))
     assert updated.name == "Tomate cerise"
     assert updated.version == 2
+
+
+async def test_patch_catalog_assignment_preserves_all_v5_profiles(logger):
+    rayon_repository = InMemoryIngredientRayonRepository()
+    rayon = await rayon_repository.create(IngredientRayon(name="Epicerie fine"))
+    repository = InMemoryIngredientRepository()
+    service = IngredientService(
+        repository,
+        logger,
+        rayon_repository=rayon_repository,
+    )
+    ingredient = await service.create(Ingredient.model_validate({
+        "name": "Poivre noir",
+        "main_supplier_uuid": "01951234-5678-7abc-def0-000000000221",
+        "secondary_supplier_uuids": ["01951234-5678-7abc-def0-000000000222"],
+        "media_profile": {
+            "main_image_uri": "https://media.test/poivre.png",
+            "image_status": "uploaded",
+            "source": "manual",
+            "validated": True,
+        },
+        "seasonality_profile": {
+            "availability_type": "year_round",
+            "source": "manual",
+            "validated": True,
+        },
+        "nutrition_profile": {
+            "kcal_per_100g": 251,
+            "nutri_score": "B",
+            "source": "ciqual",
+            "validated": True,
+        },
+        "sustainability_profile": {
+            "carbon_kg_co2e_per_kg": 2.4,
+            "source": "manual",
+            "validated": True,
+        },
+        "allergen_profile": {
+            "allergens": [{"code": "mustard", "presence": "may_contain"}],
+            "source": "manual",
+            "validated": True,
+        },
+        "unit_profile": {
+            "reference_unit": "g",
+            "allowed_units": ["g", "cac"],
+        },
+        "package_profiles": [{
+            "label": "Pot 50 g",
+            "package_unit": "custom",
+            "net_quantity": 50,
+            "net_unit": "g",
+            "source": "supplier",
+            "validated": True,
+        }],
+        "substitution_profile": {
+            "default_policy": "substitutable",
+            "substitute_ingredient_uuids": ["01951234-5678-7abc-def0-000000000223"],
+            "source": "manual",
+            "validated": True,
+        },
+        "enrichment_profile": {
+            "completeness_score": 95,
+            "status": "validated",
+            "validated_fields": ["nutrition_profile", "unit_profile"],
+        },
+    }))
+    preserved_fields = (
+        "media_profile",
+        "seasonality_profile",
+        "nutrition_profile",
+        "sustainability_profile",
+        "allergen_profile",
+        "unit_profile",
+        "package_profiles",
+        "substitution_profile",
+        "enrichment_profile",
+    )
+    before = ingredient.model_dump(mode="json")
+
+    updated, changed_fields = await service.patch_catalog_assignment(
+        ingredient.uuid,
+        IngredientCatalogAssignmentPatchCommand(rayon_uuid=rayon.uuid),
+        expected_version=1,
+    )
+    reread = await service.read(ingredient.uuid)
+
+    assert reread is not None
+    assert changed_fields == ("rayon_uuid",)
+    assert reread.rayon_uuid == rayon.uuid
+    assert reread.main_supplier_uuid == ingredient.main_supplier_uuid
+    assert reread.secondary_supplier_uuids == ingredient.secondary_supplier_uuids
+    assert updated.version == 2
+    for field_name in preserved_fields:
+        assert reread.model_dump(mode="json")[field_name] == before[field_name]
+
+
+async def test_patch_catalog_assignment_supports_null_empty_and_omission(service):
+    ingredient = await service.create(Ingredient(
+        name="Cumin",
+        main_supplier_uuid="01951234-5678-7abc-def0-000000000231",
+        secondary_supplier_uuids=["01951234-5678-7abc-def0-000000000232"],
+    ))
+
+    without_main, _ = await service.patch_catalog_assignment(
+        ingredient.uuid,
+        IngredientCatalogAssignmentPatchCommand(main_supplier_uuid=None),
+        expected_version=1,
+    )
+    without_secondary, _ = await service.patch_catalog_assignment(
+        ingredient.uuid,
+        IngredientCatalogAssignmentPatchCommand(secondary_supplier_uuids=[]),
+        expected_version=2,
+    )
+
+    assert without_main.main_supplier_uuid is None
+    assert without_main.secondary_supplier_uuids == ingredient.secondary_supplier_uuids
+    assert without_secondary.main_supplier_uuid is None
+    assert without_secondary.secondary_supplier_uuids == []
+
+
+async def test_patch_catalog_assignment_rejects_stale_version_without_write(service):
+    ingredient = await service.create(Ingredient(name="Paprika"))
+
+    with pytest.raises(
+        IngredientCatalogAssignmentVersionConflictError,
+        match="expected v2, current v1",
+    ):
+        await service.patch_catalog_assignment(
+            ingredient.uuid,
+            IngredientCatalogAssignmentPatchCommand(main_supplier_uuid=None),
+            expected_version=2,
+        )
+
+    reread = await service.read(ingredient.uuid)
+    assert reread is not None
+    assert reread.version == 1
+
+
+async def test_patch_catalog_assignment_rejects_missing_ingredient_and_unknown_rayon(logger):
+    rayon_repository = InMemoryIngredientRayonRepository()
+    service = IngredientService(
+        InMemoryIngredientRepository(),
+        logger,
+        rayon_repository=rayon_repository,
+    )
+    missing_uuid = Ingredient(name="Missing").uuid
+
+    with pytest.raises(IngredientCatalogAssignmentNotFoundError):
+        await service.patch_catalog_assignment(
+            missing_uuid,
+            IngredientCatalogAssignmentPatchCommand(main_supplier_uuid=None),
+        )
+
+    ingredient = await service.create(Ingredient(name="Cardamome"))
+    with pytest.raises(IngredientReferenceError, match="Unknown ingredient rayon UUID"):
+        await service.patch_catalog_assignment(
+            ingredient.uuid,
+            IngredientCatalogAssignmentPatchCommand(
+                rayon_uuid="01951234-5678-7abc-def0-000000000299"
+            ),
+        )
 
 
 async def test_delete_hides_from_read(service):

@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 from arclith.adapters.output.mongodb.config import MongoDBConfig
 
 from adapters.output.mongodb.repositories.ingredient_repository import MongoDBIngredientRepository
@@ -47,3 +50,34 @@ def test_from_doc_restores_supplier_uuids(logger):
     assert restored.uuid == original.uuid
     assert str(restored.main_supplier_uuid) == MAIN_SUPPLIER_UUID
     assert [str(uuid) for uuid in restored.secondary_supplier_uuids] == [SECONDARY_SUPPLIER_UUID]
+
+
+async def test_update_if_version_uses_atomic_mongodb_filter(logger, monkeypatch):
+    repository = MongoDBIngredientRepository(
+        MongoDBConfig(uri="mongodb://localhost:27017", db_name="test"),
+        logger,
+    )
+    ingredient = Ingredient(name="Farine", version=4)
+    collection = SimpleNamespace(
+        replace_one=AsyncMock(return_value=SimpleNamespace(matched_count=1))
+    )
+
+    class CollectionContext:
+        async def __aenter__(self):
+            return collection
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            return None
+
+    monkeypatch.setattr(repository, "_collection", CollectionContext)
+
+    updated = await repository.update_if_version(ingredient, expected_version=3)
+
+    assert updated is True
+    query, document = collection.replace_one.await_args.args
+    assert query == {
+        "_id": str(ingredient.uuid),
+        "version": 3,
+        "deleted_at": None,
+    }
+    assert document["version"] == 4
