@@ -299,6 +299,11 @@ async def test_create_recipe_with_component_projects_child_lines(client):
     assert data["ingredients"][0]["source_recipe_uuid"] == child_uuid
     assert data["components"][0]["recipe_name"] == "Crème anglaise"
     assert data["components"][0]["ingredients"][0]["quantity"] == 1000
+    assert data["components"][0]["equipment"] == [{
+        "equipment_uuid": EQUIPMENT_UUID,
+        "name": "Saladier",
+        "quantity": 1,
+    }]
 
 
 async def test_create_recipe_rejects_component_cycle(client):

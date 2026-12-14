@@ -102,6 +102,7 @@ class RecipeComponentSchema(BaseModel):
     servings_multiplier: float = Field(..., gt=0, description="Quantity multiplier applied to projected child lines.")
     recipe_name: str | None = Field(None, description="Hydrated child recipe name.")
     ingredients: list[RecipeIngredientSchema] = Field(default_factory=list, description="Projected child ingredients.")
+    equipment: list["RecipeEquipmentSchema"] = Field(default_factory=list, description="Hydrated child equipment.")
     steps: list[StepSchema] = Field(default_factory=list, description="Projected child steps.")
 
 
