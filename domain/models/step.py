@@ -1,6 +1,7 @@
 from pydantic import Field, computed_field, field_validator
 
 from arclith.domain.models.entity import Entity
+from domain.models.preparation_constraint import PreparationConstraint
 from domain.models.recipe_line_origin import RecipeLineOrigin
 from uuid6 import UUID
 
@@ -11,6 +12,10 @@ class Step(Entity):
     cooking_time: int | None = Field(None, description="Cooking time in minutes.", ge=0, examples=[25, 10])
     rest_time: int | None = Field(None, description="Rest time in minutes.", ge=0, examples=[60, 0])
     preparation_time: int | None = Field(None, description="Preparation time in minutes.", ge=0, examples=[15, 5])
+    timing_constraints: list[PreparationConstraint] = Field(
+        default_factory=list,
+        description="Structured active/passive constraints used for preparation back-planning.",
+    )
     secondary_images: list[str] = Field(default_factory=list, examples=[["https://example.com/step1b.jpg"]])
     main_image: str | None = Field(None, examples=["https://example.com/step1.jpg"])
     rank: int = Field(..., description="Order of the step in the recipe.", ge=1, examples=[1, 2, 3])

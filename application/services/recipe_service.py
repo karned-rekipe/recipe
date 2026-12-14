@@ -630,6 +630,7 @@ class RecipeService(BaseService[Recipe]):
                 cooking_time=step.cooking_time,
                 rest_time=step.rest_time,
                 preparation_time=step.preparation_time,
+                timing_constraints=[constraint.model_copy(deep=True) for constraint in step.timing_constraints],
                 secondary_images=list(step.secondary_images),
                 main_image=step.main_image,
                 rank=step.rank,

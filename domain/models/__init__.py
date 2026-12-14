@@ -4,6 +4,11 @@ from .recipe_component import RecipeComponent
 from .recipe_equipment import RecipeEquipment
 from .recipe_ingredient import RecipeIngredient
 from .recipe_line_origin import RecipeLineOrigin
+from .preparation_constraint import (
+    PreparationConstraint,
+    PreparationConstraintKind,
+    PreparationDurationType,
+)
 from domain.models.ingredient import Ingredient
 from domain.models.ingredient_enrichment_suggestion import IngredientEnrichmentSuggestion
 from domain.models.ingredient_group import IngredientGroup
@@ -21,6 +26,9 @@ __all__ = [
     "RecipeEquipment",
     "RecipeIngredient",
     "RecipeLineOrigin",
+    "PreparationConstraint",
+    "PreparationConstraintKind",
+    "PreparationDurationType",
     "RecipeQualityStatus",
     "RecipeStatus",
     "Tag",
