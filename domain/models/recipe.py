@@ -2,11 +2,12 @@ from collections.abc import Iterable
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from arclith.domain.models.entity import Entity
 from domain.models.country import Country
 from domain.models.meal_category import MealCategory
+from domain.models.preparation_constraint import PreparationConstraint
 from domain.models.recipe_component import RecipeComponent
 from domain.models.recipe_equipment import RecipeEquipment
 from domain.models.recipe_ingredient import RecipeIngredient
@@ -38,6 +39,42 @@ class Source(BaseModel):
     name: str
     description: str | None = None
     uri: str | None = None
+
+
+def _validate_unique_constraint_keys(constraints: list[PreparationConstraint]) -> list[str]:
+    keys = [constraint.key for constraint in constraints]
+    if len(keys) != len(set(keys)):
+        raise ValueError("preparation constraint keys must be unique within a recipe")
+    return keys
+
+
+def _validate_constraint_dependencies(
+    constraints: list[PreparationConstraint],
+    known_keys: set[str],
+) -> None:
+    for constraint in constraints:
+        if constraint.key in constraint.depends_on:
+            raise ValueError(f"preparation constraint {constraint.key} cannot depend on itself")
+        missing = sorted(set(constraint.depends_on) - known_keys)
+        if missing:
+            raise ValueError(
+                f"preparation constraint {constraint.key} references unknown dependencies: {', '.join(missing)}"
+            )
+
+
+def _validate_acyclic_constraint_graph(
+    constraints: list[PreparationConstraint],
+    keys: list[str],
+) -> None:
+    dependencies = {constraint.key: set(constraint.depends_on) for constraint in constraints}
+    pending = set(keys)
+    resolved: set[str] = set()
+    while pending:
+        ready = {key for key in pending if dependencies[key] <= resolved}
+        if not ready:
+            raise ValueError("preparation constraints must form an acyclic graph")
+        resolved.update(ready)
+        pending -= ready
 
 
 class Recipe(Entity):
@@ -104,6 +141,14 @@ class Recipe(Entity):
     ingredients: list[RecipeIngredient] = Field(default_factory=list, description="Embedded list of recipe ingredients.")
     equipment: list[RecipeEquipment] = Field(default_factory=list, description="Embedded list of recipe equipment.")
     steps: list[Step] = Field(default_factory=list, description="Ordered list of recipe steps.")
+
+    @model_validator(mode="after")
+    def preparation_constraint_graph_is_valid(self) -> "Recipe":
+        constraints = [constraint for step in self.steps for constraint in step.timing_constraints]
+        keys = _validate_unique_constraint_keys(constraints)
+        _validate_constraint_dependencies(constraints, set(keys))
+        _validate_acyclic_constraint_graph(constraints, keys)
+        return self
 
     @field_validator("name", mode="before")
     @classmethod

@@ -19,7 +19,7 @@ from uuid6 import UUID
 from .ingredient_group_schema import IngredientGroupSchema
 from .ingredient_rayon_schema import IngredientRayonSchema
 from .source_schema import SourceSchema
-from .step_schema import StepSchema
+from .step_schema import PreparationConstraintSchema, StepSchema
 from .tag_schema import TagSchema
 
 
@@ -143,6 +143,10 @@ class RecipeStepWriteSchema(BaseModel):
     cooking_time: int | None = Field(None, description="Cooking time in minutes.", ge=0, examples=[25])
     rest_time: int | None = Field(None, description="Rest time in minutes.", ge=0, examples=[60])
     preparation_time: int | None = Field(None, description="Preparation time in minutes.", ge=0, examples=[15])
+    timing_constraints: list[PreparationConstraintSchema] = Field(
+        default_factory=list,
+        description="Structured constraints used to calculate preparation tasks before service.",
+    )
     main_image: str | None = Field(None, description="URI of the main image for the step.")
     secondary_images: list[str] = Field(default_factory=list, description="URIs of secondary step images.")
     rank: int = Field(..., description="Order of the step in the recipe.", ge=1, examples=[1, 2, 3])

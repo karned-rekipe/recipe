@@ -1,5 +1,6 @@
 import pytest
 from domain.models.recipe import Recipe, RecipeQualityStatus, RecipeStatus
+from domain.models.step import Step
 
 
 def test_valid_recipe():
@@ -66,3 +67,118 @@ def test_accepts_legacy_migration_metadata():
     assert recipe.status == RecipeStatus.archived
     assert recipe.quality_status == RecipeQualityStatus.text_only
     assert recipe.migration_metadata["source_table"] == "mkg_recipe"
+
+
+def test_accepts_acyclic_structured_preparation_constraints():
+    recipe = Recipe(
+        name="Bœuf bourguignon",
+        steps=[
+            Step(
+                name="Mariner",
+                rank=1,
+                timing_constraints=[{
+                    "key": "marinade",
+                    "label": "Mettre le bœuf à mariner",
+                    "kind": "marinating",
+                    "duration_type": "passive",
+                    "duration_minutes": 24 * 60,
+                    "reminder_lead_minutes": 4 * 60,
+                }],
+            ),
+            Step(
+                name="Cuire",
+                rank=2,
+                timing_constraints=[{
+                    "key": "cuisson",
+                    "label": "Lancer la cuisson",
+                    "kind": "cooking",
+                    "duration_type": "passive",
+                    "duration_minutes": 4 * 60,
+                    "depends_on": ["marinade"],
+                }],
+            ),
+        ],
+    )
+
+    assert recipe.steps[1].timing_constraints[0].depends_on == ["marinade"]
+
+
+@pytest.mark.parametrize(
+    "steps, message",
+    [
+        (
+            [
+                Step(
+                    name="A",
+                    rank=1,
+                    timing_constraints=[{
+                        "key": "same",
+                        "label": "A",
+                        "kind": "active",
+                        "duration_type": "active",
+                        "duration_minutes": 5,
+                    }],
+                ),
+                Step(
+                    name="B",
+                    rank=2,
+                    timing_constraints=[{
+                        "key": "same",
+                        "label": "B",
+                        "kind": "waiting",
+                        "duration_type": "passive",
+                        "duration_minutes": 5,
+                    }],
+                ),
+            ],
+            "keys must be unique",
+        ),
+        (
+            [Step(
+                name="A",
+                rank=1,
+                timing_constraints=[{
+                    "key": "a",
+                    "label": "A",
+                    "kind": "active",
+                    "duration_type": "active",
+                    "duration_minutes": 5,
+                    "depends_on": ["missing"],
+                }],
+            )],
+            "unknown dependencies",
+        ),
+        (
+            [
+                Step(
+                    name="A",
+                    rank=1,
+                    timing_constraints=[{
+                        "key": "a",
+                        "label": "A",
+                        "kind": "active",
+                        "duration_type": "active",
+                        "duration_minutes": 5,
+                        "depends_on": ["b"],
+                    }],
+                ),
+                Step(
+                    name="B",
+                    rank=2,
+                    timing_constraints=[{
+                        "key": "b",
+                        "label": "B",
+                        "kind": "waiting",
+                        "duration_type": "passive",
+                        "duration_minutes": 5,
+                        "depends_on": ["a"],
+                    }],
+                ),
+            ],
+            "acyclic graph",
+        ),
+    ],
+)
+def test_rejects_invalid_preparation_constraint_graph(steps, message):
+    with pytest.raises(ValueError, match=message):
+        Recipe(name="Invalide", steps=steps)

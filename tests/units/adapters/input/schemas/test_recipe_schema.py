@@ -55,6 +55,27 @@ def test_create_schema_valid():
     assert recipe.subtitle == "Tarte citron meringuée"
 
 
+def test_create_schema_maps_structured_preparation_constraints():
+    schema = RecipeCreateSchema(**_payload(ingredients=[], equipment=[], steps=[{
+        "name": "Mariner",
+        "rank": 1,
+        "timing_constraints": [{
+            "key": "marinade",
+            "label": "Mettre à mariner",
+            "kind": "marinating",
+            "duration_type": "passive",
+            "duration_minutes": 1440,
+            "reminder_lead_minutes": 240,
+        }],
+    }]))
+
+    recipe = recipe_create_payload_to_domain(schema)
+    serialized = RecipeSchema.model_validate(recipe).model_dump(mode="json")
+
+    assert recipe.steps[0].timing_constraints[0].duration_minutes == 1440
+    assert serialized["steps"][0]["timing_constraints"][0]["kind"] == "marinating"
+
+
 def test_create_schema_accepts_components():
     child_uuid = "01951234-5678-7abc-def0-000000000201"
     s = RecipeCreateSchema(
