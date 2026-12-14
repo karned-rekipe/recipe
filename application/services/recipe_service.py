@@ -703,6 +703,7 @@ class RecipeService(BaseService[Recipe]):
             if child is None:
                 component_data["recipe_name"] = None
                 component_data["ingredients"] = []
+                component_data["equipment"] = []
                 component_data["steps"] = []
                 hydrated.append(component_data)
                 continue
@@ -715,6 +716,13 @@ class RecipeService(BaseService[Recipe]):
                     await self._read_ingredient(line.ingredient_uuid),
                 )
                 for line in projected_ingredients
+            ]
+            component_data["equipment"] = [
+                self._hydrate_equipment_line(
+                    line.model_dump(mode="json"),
+                    await self._read_equipment(line.equipment_uuid),
+                )
+                for line in child.equipment
             ]
             component_data["steps"] = [
                 self._step_to_schema_payload(step)
