@@ -413,8 +413,18 @@ class RecipeMCP:
                     description="Maximum number of recipes to return.",
                 ),
             ] = None,
+            paginated: Annotated[
+                bool,
+                Field(
+                    default=False,
+                    description=(
+                        "Return items with total, offset and limit metadata instead "
+                        "of the backward-compatible bare list."
+                    ),
+                ),
+            ] = False,
             ctx: fastmcp.Context | None = None,
-        ) -> list[dict]:
+        ) -> list[dict] | dict:
             """List non-deleted recipe aggregates using optional filters.
 
             Set has_main_image to false to find recipes that need an image.
@@ -451,9 +461,17 @@ class RecipeMCP:
                 offset=offset,
                 limit=limit,
             )
-            return [
+            items = [
                 RecipeSchema.model_validate(i).model_dump(mode="json") for i in hydrated
             ]
+            if paginated:
+                return {
+                    "items": items,
+                    "total": total,
+                    "offset": offset,
+                    "limit": limit,
+                }
+            return items
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def duplicate_recipe(

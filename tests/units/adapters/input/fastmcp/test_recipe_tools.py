@@ -382,6 +382,23 @@ async def test_list_combines_main_image_filter_and_pagination(client):
     assert items[0]["name"] == "A illustrer 2"
 
 
+async def test_list_can_return_bounded_page_with_total(client):
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 1")})
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 2")})
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 3")})
+
+    result = await client.call_tool(
+        "list_recipes",
+        {"offset": 1, "limit": 1, "paginated": True},
+    )
+
+    page = _data(result)
+    assert page["total"] == 3
+    assert page["offset"] == 1
+    assert page["limit"] == 1
+    assert [item["name"] for item in page["items"]] == ["Recette 2"]
+
+
 async def test_duplicate_returns_new_uuid(client, created_uuid):
     result = await client.call_tool("duplicate_recipe", {"uuid": created_uuid})
     data = _data(result)
