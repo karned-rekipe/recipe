@@ -1,17 +1,36 @@
 """MCP tools registration."""
 
 import fastmcp
-from adapters.input.fastmcp.tools import AdminMCP, EquipmentMCP, IdentityMCP, IngredientGroupMCP, IngredientMCP, IngredientRayonMCP, RecipeMCP, TagMCP
+from adapters.input.fastmcp.tools import (
+    AdminMCP,
+    EquipmentMCP,
+    IdentityMCP,
+    IngredientGroupMCP,
+    IngredientMCP,
+    IngredientRayonMCP,
+    RecipeMCP,
+    TagMCP,
+)
 from arclith import Arclith
 from infrastructure.containers.equipment_container import build_equipment_service
-from infrastructure.containers.ingredient_group_container import build_ingredient_group_service
+from infrastructure.containers.ingredient_group_container import (
+    build_ingredient_group_service,
+)
 from infrastructure.containers.ingredient_container import build_ingredient_service
-from infrastructure.containers.ingredient_enrichment_suggestion_container import build_ingredient_enrichment_suggestion_service
-from infrastructure.containers.ingredient_enrichment_agent_container import build_ingredient_enrichment_agent
-from infrastructure.containers.ingredient_rayon_container import build_ingredient_rayon_service
+from infrastructure.containers.ingredient_enrichment_suggestion_container import (
+    build_ingredient_enrichment_suggestion_service,
+)
+from infrastructure.containers.ingredient_enrichment_agent_container import (
+    build_ingredient_enrichment_agent,
+)
+from infrastructure.containers.ingredient_rayon_container import (
+    build_ingredient_rayon_service,
+)
 from infrastructure.containers.image_generator_container import build_image_generator
 from infrastructure.containers.recipe_container import build_recipe_service
-from infrastructure.containers.recipe_ai_enrichment_agent_container import build_recipe_ai_enrichment_agent
+from infrastructure.containers.recipe_ai_enrichment_agent_container import (
+    build_recipe_ai_enrichment_agent,
+)
 from infrastructure.containers.tag_container import build_tag_service
 from infrastructure.purge_registry import purge_registry
 
@@ -28,7 +47,9 @@ def register_tools(mcp: fastmcp.FastMCP, arclith: Arclith) -> None:
         rayon_repository=rayon_service.repository,
         enrichment_agent=build_ingredient_enrichment_agent(),
     )
-    equipment_service, equipment_logger = build_equipment_service(arclith, image_generator=image_generator)
+    equipment_service, equipment_logger = build_equipment_service(
+        arclith, image_generator=image_generator
+    )
     tag_service, tag_logger = build_tag_service(arclith)
     recipe_service, logger = build_recipe_service(
         arclith,
@@ -49,8 +70,12 @@ def register_tools(mcp: fastmcp.FastMCP, arclith: Arclith) -> None:
     RecipeMCP(recipe_service, logger, mcp)
 
     purge_registry.register("ingredients", ingredient_service.purge)
-    IngredientMCP(ingredient_service, ingredient_logger, mcp, recipe_service, suggestion_service)
-    purge_registry.register("ingredient_enrichment_suggestions", suggestion_service.purge)
+    IngredientMCP(
+        ingredient_service, ingredient_logger, mcp, recipe_service, suggestion_service
+    )
+    purge_registry.register(
+        "ingredient_enrichment_suggestions", suggestion_service.purge
+    )
 
     purge_registry.register("equipment", equipment_service.purge)
     EquipmentMCP(equipment_service, equipment_logger, mcp, recipe_service)

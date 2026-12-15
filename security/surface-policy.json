@@ -1,0 +1,742 @@
+{
+  "schema_version": 1,
+  "service": "recipe",
+  "default": "deny",
+  "operations": [
+    {
+      "operation_id": "purge_all_admin_purge_delete",
+      "method": "DELETE",
+      "path": "/admin/purge",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "admin:write",
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "operation_id": "list_equipment_v1_equipment__get",
+      "method": "GET",
+      "path": "/v1/equipment/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_equipment_v1_equipment__post",
+      "method": "POST",
+      "path": "/v1/equipment/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_duplicates_v1_equipment_duplicates_get",
+      "method": "GET",
+      "path": "/v1/equipment/duplicates",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "merge_duplicates_v1_equipment_duplicates_merge_post",
+      "method": "POST",
+      "path": "/v1/equipment/duplicates/merge",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_equipment_v1_equipment__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/equipment/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_equipment_v1_equipment__uuid__get",
+      "method": "GET",
+      "path": "/v1/equipment/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_equipment_v1_equipment__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/equipment/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_equipment_v1_equipment__uuid__put",
+      "method": "PUT",
+      "path": "/v1/equipment/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "duplicate_equipment_v1_equipment__uuid__duplicate_post",
+      "method": "POST",
+      "path": "/v1/equipment/{uuid}/duplicate",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "generate_equipment_image_v1_equipment__uuid__main_image_post",
+      "method": "POST",
+      "path": "/v1/equipment/{uuid}/main-image",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_recipes_for_equipment_v1_equipment__uuid__recipes_get",
+      "method": "GET",
+      "path": "/v1/equipment/{uuid}/recipes",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "list_groups_v1_ingredient_groups__get",
+      "method": "GET",
+      "path": "/v1/ingredient-groups/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_group_v1_ingredient_groups__post",
+      "method": "POST",
+      "path": "/v1/ingredient-groups/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_group_v1_ingredient_groups__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/ingredient-groups/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_group_v1_ingredient_groups__uuid__get",
+      "method": "GET",
+      "path": "/v1/ingredient-groups/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_group_v1_ingredient_groups__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/ingredient-groups/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_group_v1_ingredient_groups__uuid__put",
+      "method": "PUT",
+      "path": "/v1/ingredient-groups/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_rayons_v1_ingredient_rayons__get",
+      "method": "GET",
+      "path": "/v1/ingredient-rayons/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_rayon_v1_ingredient_rayons__post",
+      "method": "POST",
+      "path": "/v1/ingredient-rayons/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_rayon_v1_ingredient_rayons__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/ingredient-rayons/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_rayon_v1_ingredient_rayons__uuid__get",
+      "method": "GET",
+      "path": "/v1/ingredient-rayons/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_rayon_v1_ingredient_rayons__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/ingredient-rayons/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_rayon_v1_ingredient_rayons__uuid__put",
+      "method": "PUT",
+      "path": "/v1/ingredient-rayons/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_ingredients_v1_ingredients__get",
+      "method": "GET",
+      "path": "/v1/ingredients/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_ingredient_v1_ingredients__post",
+      "method": "POST",
+      "path": "/v1/ingredients/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_duplicates_v1_ingredients_duplicates_get",
+      "method": "GET",
+      "path": "/v1/ingredients/duplicates",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "merge_duplicates_v1_ingredients_duplicates_merge_post",
+      "method": "POST",
+      "path": "/v1/ingredients/duplicates/merge",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_ingredient_v1_ingredients__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/ingredients/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_ingredient_v1_ingredients__uuid__get",
+      "method": "GET",
+      "path": "/v1/ingredients/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_ingredient_v1_ingredients__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/ingredients/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_ingredient_v1_ingredients__uuid__put",
+      "method": "PUT",
+      "path": "/v1/ingredients/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "complete_ingredient_with_ai_v1_ingredients__uuid__ai_enrich_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/ai-enrich",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "convert_unit_v1_ingredients__uuid__convert_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/convert",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "duplicate_ingredient_v1_ingredients__uuid__duplicate_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/duplicate",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_enrichment_suggestions_v1_ingredients__uuid__enrichment_suggestions_get",
+      "method": "GET",
+      "path": "/v1/ingredients/{uuid}/enrichment-suggestions",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_enrichment_suggestion_v1_ingredients__uuid__enrichment_suggestions_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/enrichment-suggestions",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "suggestion:write",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "apply_enrichment_suggestion_v1_ingredients__uuid__enrichment_suggestions__suggestion_uuid__apply_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/enrichment-suggestions/{suggestion_uuid}/apply",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "reject_enrichment_suggestion_v1_ingredients__uuid__enrichment_suggestions__suggestion_uuid__reject_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/enrichment-suggestions/{suggestion_uuid}/reject",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "generate_ingredient_image_v1_ingredients__uuid__main_image_post",
+      "method": "POST",
+      "path": "/v1/ingredients/{uuid}/main-image",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_recipes_for_ingredient_v1_ingredients__uuid__recipes_get",
+      "method": "GET",
+      "path": "/v1/ingredients/{uuid}/recipes",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "list_recipes_v1_recipes__get",
+      "method": "GET",
+      "path": "/v1/recipes/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_recipe_v1_recipes__post",
+      "method": "POST",
+      "path": "/v1/recipes/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_recipe_v1_recipes__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/recipes/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_recipe_v1_recipes__uuid__get",
+      "method": "GET",
+      "path": "/v1/recipes/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_recipe_v1_recipes__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/recipes/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_recipe_v1_recipes__uuid__put",
+      "method": "PUT",
+      "path": "/v1/recipes/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "enrich_recipe_with_ai_v1_recipes__uuid__ai_enrich_post",
+      "method": "POST",
+      "path": "/v1/recipes/{uuid}/ai-enrich",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "duplicate_recipe_v1_recipes__uuid__duplicate_post",
+      "method": "POST",
+      "path": "/v1/recipes/{uuid}/duplicate",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "generate_recipe_image_v1_recipes__uuid__main_image_post",
+      "method": "POST",
+      "path": "/v1/recipes/{uuid}/main-image",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_tags_v1_tags__get",
+      "method": "GET",
+      "path": "/v1/tags/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "create_tag_v1_tags__post",
+      "method": "POST",
+      "path": "/v1/tags/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "delete_tag_v1_tags__uuid__delete",
+      "method": "DELETE",
+      "path": "/v1/tags/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "get_tag_v1_tags__uuid__get",
+      "method": "GET",
+      "path": "/v1/tags/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "patch_tag_v1_tags__uuid__patch",
+      "method": "PATCH",
+      "path": "/v1/tags/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "update_tag_v1_tags__uuid__put",
+      "method": "PUT",
+      "path": "/v1/tags/{uuid}",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "recipe:write",
+      "roles": [
+        "admin",
+        "member"
+      ]
+    },
+    {
+      "operation_id": "list_recipes_for_tag_v1_tags__uuid__recipes_get",
+      "method": "GET",
+      "path": "/v1/tags/{uuid}/recipes",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    },
+    {
+      "operation_id": "list_units_v1_units__get",
+      "method": "GET",
+      "path": "/v1/units/",
+      "authentication": "bearer",
+      "tenant": "required",
+      "permission": "content:read",
+      "roles": [
+        "admin",
+        "member",
+        "child",
+        "guest"
+      ]
+    }
+  ]
+}

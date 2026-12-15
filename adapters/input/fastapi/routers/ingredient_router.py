@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from uuid6 import UUID
 
 from adapters.input.fastapi.dependencies import inject_tenant_uri, require_auth
-from adapters.input.schemas.duplicate_schema import DuplicateGroupSchema, DuplicateMergeResultSchema, DuplicateMergeSchema
+from adapters.input.schemas.duplicate_schema import (
+    DuplicateGroupSchema,
+    DuplicateMergeResultSchema,
+    DuplicateMergeSchema,
+)
 from adapters.input.schemas.ingredient_schema import (
     IngredientAIEnrichmentRequestSchema,
     IngredientAIEnrichmentResponseSchema,
@@ -49,7 +53,9 @@ from arclith.adapters.input.schemas.response_wrapper import (
 )
 from arclith.domain.ports.logger import Logger
 from domain.models.ingredient import Ingredient, MediaProfile
-from domain.models.ingredient_enrichment_suggestion import IngredientEnrichmentSuggestion
+from domain.models.ingredient_enrichment_suggestion import (
+    IngredientEnrichmentSuggestion,
+)
 
 
 class IngredientRouter:
@@ -64,7 +70,11 @@ class IngredientRouter:
         self._logger = logger
         self._recipe_service = recipe_service
         self._suggestion_service = suggestion_service
-        self.router = APIRouter(prefix="/v1/ingredients", tags=["ingredients"], dependencies=[Depends(inject_tenant_uri)])
+        self.router = APIRouter(
+            prefix="/v1/ingredients",
+            tags=["ingredients"],
+            dependencies=[Depends(inject_tenant_uri)],
+        )
         self._register_routes()
 
     def _register_routes(self) -> None:
@@ -153,7 +163,9 @@ class IngredientRouter:
             status_code=204,
             responses={
                 404: {"description": "Ingredient not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -165,7 +177,9 @@ class IngredientRouter:
             status_code=204,
             responses={
                 404: {"description": "Ingredient not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -323,36 +337,51 @@ class IngredientRouter:
     ) -> ApiResponse[IngredientCreatedSchema] | ApiResponse[IngredientSchema]:
         """Create a new ingredient."""
         try:
-            result = await self._service.create(Ingredient(
-                name=payload.name,
-                rayon_uuid=self._to_uuid6(payload.rayon_uuid) if payload.rayon_uuid is not None else None,
-                group_uuid=self._to_uuid6(payload.group_uuid) if payload.group_uuid is not None else None,
-                main_supplier_uuid=self._to_uuid6(payload.main_supplier_uuid) if payload.main_supplier_uuid is not None else None,
-                secondary_supplier_uuids=[self._to_uuid6(uuid) for uuid in payload.secondary_supplier_uuids],
-                green_score=payload.green_score,
-                unit=payload.unit,
-                quantity=payload.quantity,
-                season_months=payload.season_months,
-                media_profile=payload.media_profile,
-                seasonality_profile=payload.seasonality_profile,
-                nutrition_profile=payload.nutrition_profile,
-                sustainability_profile=payload.sustainability_profile,
-                allergen_profile=payload.allergen_profile,
-                unit_profile=payload.unit_profile,
-                package_profiles=payload.package_profiles,
-                substitution_profile=payload.substitution_profile,
-                enrichment_profile=payload.enrichment_profile,
-            ))
+            result = await self._service.create(
+                Ingredient(
+                    name=payload.name,
+                    rayon_uuid=self._to_uuid6(payload.rayon_uuid)
+                    if payload.rayon_uuid is not None
+                    else None,
+                    group_uuid=self._to_uuid6(payload.group_uuid)
+                    if payload.group_uuid is not None
+                    else None,
+                    main_supplier_uuid=self._to_uuid6(payload.main_supplier_uuid)
+                    if payload.main_supplier_uuid is not None
+                    else None,
+                    secondary_supplier_uuids=[
+                        self._to_uuid6(uuid)
+                        for uuid in payload.secondary_supplier_uuids
+                    ],
+                    green_score=payload.green_score,
+                    unit=payload.unit,
+                    quantity=payload.quantity,
+                    season_months=payload.season_months,
+                    media_profile=payload.media_profile,
+                    seasonality_profile=payload.seasonality_profile,
+                    nutrition_profile=payload.nutrition_profile,
+                    sustainability_profile=payload.sustainability_profile,
+                    allergen_profile=payload.allergen_profile,
+                    unit_profile=payload.unit_profile,
+                    package_profiles=payload.package_profiles,
+                    substitution_profile=payload.substitution_profile,
+                    enrichment_profile=payload.enrichment_profile,
+                )
+            )
         except IngredientReferenceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
         location = f"{request.url.path.rstrip('/')}/{result.uuid}"
         response.headers["Location"] = location
-        response.headers["Link"] = f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        )
 
         if prefer and "return=representation" in prefer.lower():
             return success_response(
-                IngredientSchema.model_validate(await self._service.hydrate_ingredient(result)),
+                IngredientSchema.model_validate(
+                    await self._service.hydrate_ingredient(result)
+                ),
                 metadata=ResponseMetadata(duration_ms=int(duration_ms)),
             )
 
@@ -376,7 +405,9 @@ class IngredientRouter:
 
         response.headers["ETag"] = f'"{result.version}"'
         base = f"{request.url.path.rstrip('/')}"
-        response.headers["Link"] = f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/ingredients>; rel="collection"'
+        response.headers["Link"] = (
+            f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/ingredients>; rel="collection"'
+        )
 
         suggested_media_profiles = await self._find_suggested_media_profiles([result])
         return success_response(
@@ -400,11 +431,13 @@ class IngredientRouter:
         """Replace an existing ingredient (PUT semantics)."""
         existing = await self._service.read(self._to_uuid6(uuid))
         if existing is None:
-            self._logger.warning("⚠️ Ingredient not found via HTTP (PUT)", uuid=str(uuid))
+            self._logger.warning(
+                "⚠️ Ingredient not found via HTTP (PUT)", uuid=str(uuid)
+            )
             raise HTTPException(status_code=404, detail="Ingredient not found")
 
         if if_match:
-            expected_version = int(if_match.strip('"').lstrip('vV'))
+            expected_version = int(if_match.strip('"').lstrip("vV"))
             if existing.version != expected_version:
                 self._logger.warning(
                     "⚠️ Version mismatch (optimistic lock failure)",
@@ -418,27 +451,38 @@ class IngredientRouter:
                 )
 
         try:
-            updated = await self._service.update(Ingredient(
-                uuid=self._to_uuid6(uuid),
-                name=payload.name,
-                rayon_uuid=self._to_uuid6(payload.rayon_uuid) if payload.rayon_uuid is not None else None,
-                group_uuid=self._to_uuid6(payload.group_uuid) if payload.group_uuid is not None else None,
-                main_supplier_uuid=self._to_uuid6(payload.main_supplier_uuid) if payload.main_supplier_uuid is not None else None,
-                secondary_supplier_uuids=[self._to_uuid6(uuid) for uuid in payload.secondary_supplier_uuids],
-                green_score=payload.green_score,
-                unit=payload.unit,
-                quantity=payload.quantity,
-                season_months=payload.season_months,
-                media_profile=payload.media_profile,
-                seasonality_profile=payload.seasonality_profile,
-                nutrition_profile=payload.nutrition_profile,
-                sustainability_profile=payload.sustainability_profile,
-                allergen_profile=payload.allergen_profile,
-                unit_profile=payload.unit_profile,
-                package_profiles=payload.package_profiles,
-                substitution_profile=payload.substitution_profile,
-                enrichment_profile=payload.enrichment_profile,
-            ))
+            updated = await self._service.update(
+                Ingredient(
+                    uuid=self._to_uuid6(uuid),
+                    name=payload.name,
+                    rayon_uuid=self._to_uuid6(payload.rayon_uuid)
+                    if payload.rayon_uuid is not None
+                    else None,
+                    group_uuid=self._to_uuid6(payload.group_uuid)
+                    if payload.group_uuid is not None
+                    else None,
+                    main_supplier_uuid=self._to_uuid6(payload.main_supplier_uuid)
+                    if payload.main_supplier_uuid is not None
+                    else None,
+                    secondary_supplier_uuids=[
+                        self._to_uuid6(uuid)
+                        for uuid in payload.secondary_supplier_uuids
+                    ],
+                    green_score=payload.green_score,
+                    unit=payload.unit,
+                    quantity=payload.quantity,
+                    season_months=payload.season_months,
+                    media_profile=payload.media_profile,
+                    seasonality_profile=payload.seasonality_profile,
+                    nutrition_profile=payload.nutrition_profile,
+                    sustainability_profile=payload.sustainability_profile,
+                    allergen_profile=payload.allergen_profile,
+                    unit_profile=payload.unit_profile,
+                    package_profiles=payload.package_profiles,
+                    substitution_profile=payload.substitution_profile,
+                    enrichment_profile=payload.enrichment_profile,
+                )
+            )
         except IngredientReferenceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -457,21 +501,29 @@ class IngredientRouter:
         existing = await self._read_ingredient_or_raise(uuid, operation="PATCH")
         self._assert_expected_version(uuid, existing, if_match)
         try:
-            updated = await self._service.update(self._ingredient_from_patch(existing, payload))
+            updated = await self._service.update(
+                self._ingredient_from_patch(existing, payload)
+            )
         except IngredientReferenceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
         response.headers["Content-Location"] = f"/v1/ingredients/{uuid}"
         response.headers["ETag"] = f'"{updated.version}"'
 
-    async def _read_ingredient_or_raise(self, uuid: StdUUID, *, operation: str) -> Ingredient:
+    async def _read_ingredient_or_raise(
+        self, uuid: StdUUID, *, operation: str
+    ) -> Ingredient:
         ingredient = await self._service.read(self._to_uuid6(uuid))
         if ingredient is not None:
             return ingredient
-        self._logger.warning(f"⚠️ Ingredient not found via HTTP ({operation})", uuid=str(uuid))
+        self._logger.warning(
+            f"⚠️ Ingredient not found via HTTP ({operation})", uuid=str(uuid)
+        )
         raise HTTPException(status_code=404, detail="Ingredient not found")
 
-    def _assert_expected_version(self, uuid: StdUUID, ingredient: Ingredient, if_match: str | None) -> None:
+    def _assert_expected_version(
+        self, uuid: StdUUID, ingredient: Ingredient, if_match: str | None
+    ) -> None:
         if if_match is None:
             return
         expected_version = int(if_match.strip('"').lstrip("vV"))
@@ -488,7 +540,9 @@ class IngredientRouter:
             detail=f"Version mismatch: expected v{expected_version}, current v{ingredient.version}",
         )
 
-    def _ingredient_from_patch(self, existing: Ingredient, payload: IngredientPatchSchema) -> Ingredient:
+    def _ingredient_from_patch(
+        self, existing: Ingredient, payload: IngredientPatchSchema
+    ) -> Ingredient:
         updates = payload.model_dump(exclude_unset=True)
         self._discard_none_patch_values(updates)
         self._coerce_patch_uuids(updates)
@@ -521,12 +575,19 @@ class IngredientRouter:
                 updates[field_name] = self._to_uuid6(updates[field_name])
         if "secondary_supplier_uuids" in updates:
             values = updates["secondary_supplier_uuids"] or []
-            updates["secondary_supplier_uuids"] = [self._to_uuid6(value) for value in values]
+            updates["secondary_supplier_uuids"] = [
+                self._to_uuid6(value) for value in values
+            ]
 
     async def delete_ingredient(self, uuid: StdUUID) -> None:
         """Soft-delete an ingredient."""
-        if self._recipe_service is not None and await self._recipe_service.is_ingredient_used(self._to_uuid6(uuid)):
-            raise HTTPException(status_code=409, detail="Ingredient is used by at least one recipe")
+        if (
+            self._recipe_service is not None
+            and await self._recipe_service.is_ingredient_used(self._to_uuid6(uuid))
+        ):
+            raise HTTPException(
+                status_code=409, detail="Ingredient is used by at least one recipe"
+            )
         await self._service.delete(self._to_uuid6(uuid))
 
     async def list_recipes_for_ingredient(
@@ -542,7 +603,9 @@ class IngredientRouter:
         if ingredient is None:
             raise HTTPException(status_code=404, detail="Ingredient not found")
         if self._recipe_service is None:
-            raise HTTPException(status_code=503, detail="Recipe service is not available")
+            raise HTTPException(
+                status_code=503, detail="Recipe service is not available"
+            )
 
         offset = (page - 1) * per_page
         items, total = await self._recipe_service.find_page_filtered_hydrated(
@@ -565,9 +628,15 @@ class IngredientRouter:
         duration_ms: Annotated[float, Depends(get_duration_ms)],
         page: int = Query(1, ge=1, description="Page number (1-indexed)"),
         per_page: int = Query(20, ge=1, le=100, description="Items per page"),
-        name: str | None = Query(None, min_length=1, description="Filter by name (partial, case-insensitive)"),
-        group_uuid: StdUUID | None = Query(None, description="Filter by ingredient group UUID"),
-        rayon_uuid: StdUUID | None = Query(None, description="Filter by ingredient rayon UUID"),
+        name: str | None = Query(
+            None, min_length=1, description="Filter by name (partial, case-insensitive)"
+        ),
+        group_uuid: StdUUID | None = Query(
+            None, description="Filter by ingredient group UUID"
+        ),
+        rayon_uuid: StdUUID | None = Query(
+            None, description="Filter by ingredient rayon UUID"
+        ),
     ) -> PaginatedResponse[IngredientSchema]:
         """List all active (non-deleted) ingredients."""
         offset = (page - 1) * per_page
@@ -585,7 +654,9 @@ class IngredientRouter:
         return paginated_response(
             data=[
                 IngredientSchema.model_validate(item)
-                for item in await self._service.hydrate_ingredients(items, suggested_media_profiles)
+                for item in await self._service.hydrate_ingredients(
+                    items, suggested_media_profiles
+                )
             ],
             total=total,
             page=page,
@@ -599,7 +670,10 @@ class IngredientRouter:
     ) -> ApiResponse[list[DuplicateGroupSchema]]:
         """List duplicate ingredient groups detected by normalized name."""
         return success_response(
-            [DuplicateGroupSchema.model_validate(group) for group in await self._service.find_duplicate_groups()],
+            [
+                DuplicateGroupSchema.model_validate(group)
+                for group in await self._service.find_duplicate_groups()
+            ],
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
@@ -610,7 +684,9 @@ class IngredientRouter:
     ) -> ApiResponse[DuplicateMergeResultSchema]:
         """Merge duplicate ingredients into an explicit canonical target."""
         if self._recipe_service is None:
-            raise HTTPException(status_code=503, detail="Recipe service is not available")
+            raise HTTPException(
+                status_code=503, detail="Recipe service is not available"
+            )
         try:
             result = await self._service.merge_duplicates(
                 self._to_uuid6(payload.target_uuid),
@@ -638,11 +714,15 @@ class IngredientRouter:
 
         location = f"/v1/ingredients/{result.uuid}"
         response.headers["Location"] = location
-        response.headers["Link"] = f'<{location}>; rel="self", </v1/ingredients>; rel="collection"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", </v1/ingredients>; rel="collection"'
+        )
 
         if prefer and "return=representation" in prefer.lower():
             return success_response(
-                IngredientSchema.model_validate(await self._service.hydrate_ingredient(result)),
+                IngredientSchema.model_validate(
+                    await self._service.hydrate_ingredient(result)
+                ),
                 metadata=ResponseMetadata(duration_ms=int(duration_ms)),
             )
 
@@ -679,9 +759,14 @@ class IngredientRouter:
     ) -> ApiResponse[list[IngredientEnrichmentSuggestionSchema]]:
         """List enrichment suggestions for an ingredient."""
         suggestion_service = self._require_suggestion_service()
-        suggestions = await suggestion_service.find_by_ingredient_uuid(self._to_uuid6(uuid))
+        suggestions = await suggestion_service.find_by_ingredient_uuid(
+            self._to_uuid6(uuid)
+        )
         return success_response(
-            [IngredientEnrichmentSuggestionSchema.model_validate(item) for item in suggestions],
+            [
+                IngredientEnrichmentSuggestionSchema.model_validate(item)
+                for item in suggestions
+            ],
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
@@ -775,5 +860,8 @@ class IngredientRouter:
 
     def _require_suggestion_service(self) -> IngredientEnrichmentSuggestionService:
         if self._suggestion_service is None:
-            raise HTTPException(status_code=503, detail="Ingredient enrichment suggestions are not available")
+            raise HTTPException(
+                status_code=503,
+                detail="Ingredient enrichment suggestions are not available",
+            )
         return self._suggestion_service

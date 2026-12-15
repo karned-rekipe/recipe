@@ -5,7 +5,12 @@ import fastmcp
 from pydantic import Field
 from uuid6 import UUID
 
-from adapters.input.fastmcp.authorization import DELETE_SCOPE, IMAGE_GENERATE_SCOPE, WRITE_SCOPE, secure_tool
+from adapters.input.fastmcp.authorization import (
+    DELETE_SCOPE,
+    IMAGE_GENERATE_SCOPE,
+    WRITE_SCOPE,
+    secure_tool,
+)
 from adapters.input.fastmcp.dependencies import inject_tenant_uri
 from adapters.input.schemas.equipment_schema import EquipmentSchema
 from adapters.input.schemas.recipe_schema import RecipeSchema
@@ -41,20 +46,32 @@ class EquipmentMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def create_equipment(
-            name: Annotated[str, Field(description="Equipment name.", examples=["Four", "Saladier"])],
-            description: Annotated[str | None, Field(default=None, description="Optional equipment details.")] = None,
+            name: Annotated[
+                str, Field(description="Equipment name.", examples=["Four", "Saladier"])
+            ],
+            description: Annotated[
+                str | None,
+                Field(default=None, description="Optional equipment details."),
+            ] = None,
             ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Create a new equipment item."""
             await inject_tenant_uri(ctx)
             result = await service.create(Equipment(name=name, description=description))
-            logger.info("✅ Equipment created via MCP", uuid=str(result.uuid), name=result.name)
+            logger.info(
+                "✅ Equipment created via MCP", uuid=str(result.uuid), name=result.name
+            )
             return EquipmentSchema.model_validate(result).model_dump()
 
         @secure_tool(self._mcp)
         async def get_equipment(
-            uuid: Annotated[str, Field(description="UUID (UUIDv7) of the equipment.",
-                                       examples=["01951234-5678-7abc-def0-123456789abc"])],
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the equipment.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
             ctx: fastmcp.Context | None = None,
         ) -> dict | None:
             """Get equipment by UUID."""
@@ -68,10 +85,20 @@ class EquipmentMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def update_equipment(
-            uuid: Annotated[str, Field(description="UUID (UUIDv7) of the equipment.",
-                                       examples=["01951234-5678-7abc-def0-123456789abc"])],
-            name: Annotated[str, Field(description="New equipment name.", examples=["Four vapeur"])],
-            description: Annotated[str | None, Field(default=None, description="Optional equipment details.")] = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the equipment.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            name: Annotated[
+                str, Field(description="New equipment name.", examples=["Four vapeur"])
+            ],
+            description: Annotated[
+                str | None,
+                Field(default=None, description="Optional equipment details."),
+            ] = None,
             ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Replace equipment."""
@@ -79,12 +106,14 @@ class EquipmentMCP:
             existing = await service.read(to_uuid6(StdUUID(uuid)))
             if existing is None:
                 raise KeyError(f"Equipment with uuid {uuid} not found")
-            result = await service.update(Equipment(
-                uuid=to_uuid6(StdUUID(uuid)),
-                name=name,
-                description=description,
-                main_image=existing.main_image,
-            ))
+            result = await service.update(
+                Equipment(
+                    uuid=to_uuid6(StdUUID(uuid)),
+                    name=name,
+                    description=description,
+                    main_image=existing.main_image,
+                )
+            )
             logger.info("✅ Equipment updated via MCP", uuid=uuid, name=result.name)
             return EquipmentSchema.model_validate(result).model_dump()
 
@@ -119,55 +148,83 @@ class EquipmentMCP:
                 image_url=generated.image.url,
             )
             return {
-                "equipment": EquipmentSchema.model_validate(equipment).model_dump(mode="json"),
+                "equipment": EquipmentSchema.model_validate(equipment).model_dump(
+                    mode="json"
+                ),
                 **generated.model_dump(mode="json"),
             }
 
         @secure_tool(self._mcp, DELETE_SCOPE)
         async def delete_equipment(
-            uuid: Annotated[str, Field(description="UUID (UUIDv7) of the equipment.",
-                                       examples=["01951234-5678-7abc-def0-123456789abc"])],
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the equipment.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
             ctx: fastmcp.Context | None = None,
         ) -> None:
             """Soft-delete equipment if it is not used by a recipe."""
             await inject_tenant_uri(ctx)
             equipment_uuid = to_uuid6(StdUUID(uuid))
-            if recipe_service is not None and await recipe_service.is_equipment_used(equipment_uuid):
+            if recipe_service is not None and await recipe_service.is_equipment_used(
+                equipment_uuid
+            ):
                 raise ValueError("Equipment is used by at least one recipe")
             await service.delete(equipment_uuid)
             logger.info("✅ Equipment deleted via MCP", uuid=uuid)
 
         @secure_tool(self._mcp)
         async def list_equipment(
-            name: Annotated[str | None, Field(
-                default=None,
-                description="Optional partial name filter, case-insensitive.",
-                examples=["four", None],
-            )] = None,
+            name: Annotated[
+                str | None,
+                Field(
+                    default=None,
+                    description="Optional partial name filter, case-insensitive.",
+                    examples=["four", None],
+                ),
+            ] = None,
             ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
             """List active equipment."""
             await inject_tenant_uri(ctx)
-            items = await service.find_by_name(name) if name else await service.find_all()
+            items = (
+                await service.find_by_name(name) if name else await service.find_all()
+            )
             logger.info("✅ Equipment listed via MCP", count=len(items), filter=name)
             return [EquipmentSchema.model_validate(item).model_dump() for item in items]
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def duplicate_equipment(
-            uuid: Annotated[str, Field(description="UUID (UUIDv7) of the equipment.",
-                                       examples=["01951234-5678-7abc-def0-123456789abc"])],
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the equipment.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
             ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Duplicate equipment."""
             await inject_tenant_uri(ctx)
             result = await service.duplicate(to_uuid6(StdUUID(uuid)))
-            logger.info("✅ Equipment duplicated via MCP", source_uuid=uuid, new_uuid=str(result.uuid))
+            logger.info(
+                "✅ Equipment duplicated via MCP",
+                source_uuid=uuid,
+                new_uuid=str(result.uuid),
+            )
             return EquipmentSchema.model_validate(result).model_dump()
 
         @secure_tool(self._mcp)
         async def list_recipes_for_equipment(
-            uuid: Annotated[str, Field(description="UUID (UUIDv7) of the equipment.",
-                                       examples=["01951234-5678-7abc-def0-123456789abc"])],
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the equipment.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
             ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
             """List recipes using equipment."""
@@ -179,11 +236,18 @@ class EquipmentMCP:
                 offset=0,
                 limit=None,
             )
-            logger.info("✅ Equipment recipes listed via MCP", uuid=uuid, count=len(items))
-            return [RecipeSchema.model_validate(item).model_dump(mode="json") for item in items]
+            logger.info(
+                "✅ Equipment recipes listed via MCP", uuid=uuid, count=len(items)
+            )
+            return [
+                RecipeSchema.model_validate(item).model_dump(mode="json")
+                for item in items
+            ]
 
         @secure_tool(self._mcp)
-        async def list_equipment_duplicates(ctx: fastmcp.Context | None = None) -> list[dict]:
+        async def list_equipment_duplicates(
+            ctx: fastmcp.Context | None = None,
+        ) -> list[dict]:
             """List equipment duplicate groups detected by normalized name."""
             await inject_tenant_uri(ctx)
             groups = await service.find_duplicate_groups()
@@ -191,15 +255,25 @@ class EquipmentMCP:
             return [
                 {
                     "normalized_name": group["normalized_name"],
-                    "items": [{"uuid": str(item["uuid"]), "name": item["name"]} for item in group["items"]],
+                    "items": [
+                        {"uuid": str(item["uuid"]), "name": item["name"]}
+                        for item in group["items"]
+                    ],
                 }
                 for group in groups
             ]
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def merge_equipment_duplicates(
-            target_uuid: Annotated[str, Field(description="Canonical equipment UUID to keep.")],
-            duplicate_uuids: Annotated[list[str], Field(description="Duplicate equipment UUIDs to merge into the target.")],
+            target_uuid: Annotated[
+                str, Field(description="Canonical equipment UUID to keep.")
+            ],
+            duplicate_uuids: Annotated[
+                list[str],
+                Field(
+                    description="Duplicate equipment UUIDs to merge into the target."
+                ),
+            ],
             ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Merge equipment duplicates into an explicit canonical target."""

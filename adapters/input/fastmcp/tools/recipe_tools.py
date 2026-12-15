@@ -29,7 +29,9 @@ from domain.models.recipe import RecipeStatus
 
 
 class RecipeMCP:
-    def __init__(self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP) -> None:
+    def __init__(
+        self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP
+    ) -> None:
         self._service = service
         self._logger = logger
         self._mcp = mcp
@@ -50,22 +52,32 @@ class RecipeMCP:
                 dict,
                 Field(
                     description="Complete recipe payload with servings, ingredients, equipment, steps, sources, and image URIs.",
-                    examples=[{
-                        "name": "Houmous maison",
-                        "servings": 4,
-                        "ingredients": [{
-                            "ingredient_uuid": "01951234-5678-7abc-def0-123456789abc",
-                            "quantity": 400,
-                            "unit": "g",
-                        }],
-                        "equipment": [{"equipment_uuid": "01951234-5678-7abc-def0-123456789abd"}],
-                        "steps": [{
-                            "name": "Mixer",
-                            "description": "Mixer tous les ingredients.",
-                            "rank": 1,
-                            "secondary_images": [],
-                        }],
-                    }],
+                    examples=[
+                        {
+                            "name": "Houmous maison",
+                            "servings": 4,
+                            "ingredients": [
+                                {
+                                    "ingredient_uuid": "01951234-5678-7abc-def0-123456789abc",
+                                    "quantity": 400,
+                                    "unit": "g",
+                                }
+                            ],
+                            "equipment": [
+                                {
+                                    "equipment_uuid": "01951234-5678-7abc-def0-123456789abd"
+                                }
+                            ],
+                            "steps": [
+                                {
+                                    "name": "Mixer",
+                                    "description": "Mixer tous les ingredients.",
+                                    "rank": 1,
+                                    "secondary_images": [],
+                                }
+                            ],
+                        }
+                    ],
                 ),
             ],
             ctx: fastmcp.Context | None = None,
@@ -78,8 +90,12 @@ class RecipeMCP:
             await inject_tenant_uri(ctx)
             validated = RecipeCreateSchema.model_validate(payload)
             result = await service.create(recipe_create_payload_to_domain(validated))
-            logger.info("✅ Recipe created via MCP", uuid=str(result.uuid), name=result.name)
-            return RecipeSchema.model_validate(await service.hydrate_recipe(result)).model_dump(mode="json")
+            logger.info(
+                "✅ Recipe created via MCP", uuid=str(result.uuid), name=result.name
+            )
+            return RecipeSchema.model_validate(
+                await service.hydrate_recipe(result)
+            ).model_dump(mode="json")
 
         @secure_tool(self._mcp)
         async def get_recipe(
@@ -99,7 +115,9 @@ class RecipeMCP:
                 logger.warning("⚠️ Recipe not found via MCP", uuid=uuid)
                 return None
             logger.info("✅ Recipe fetched via MCP", uuid=uuid, name=result.name)
-            return RecipeSchema.model_validate(await service.hydrate_recipe(result)).model_dump(mode="json")
+            return RecipeSchema.model_validate(
+                await service.hydrate_recipe(result)
+            ).model_dump(mode="json")
 
         @secure_tool(self._mcp)
         async def normalize_origin_country(
@@ -154,9 +172,13 @@ class RecipeMCP:
                 logger.warning("⚠️ Recipe not found via MCP (PUT)", uuid=uuid)
                 raise KeyError(f"Recipe with uuid {uuid} not found")
             validated = RecipeUpdateSchema.model_validate(payload)
-            result = await service.update(recipe_update_payload_to_domain(existing, validated))
+            result = await service.update(
+                recipe_update_payload_to_domain(existing, validated)
+            )
             logger.info("✅ Recipe updated via MCP", uuid=uuid, name=result.name)
-            return RecipeSchema.model_validate(await service.hydrate_recipe(result)).model_dump(mode="json")
+            return RecipeSchema.model_validate(
+                await service.hydrate_recipe(result)
+            ).model_dump(mode="json")
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def patch_recipe(
@@ -182,9 +204,13 @@ class RecipeMCP:
                 logger.warning("⚠️ Recipe not found via MCP (PATCH)", uuid=uuid)
                 raise KeyError(f"Recipe with uuid {uuid} not found")
             validated = RecipePatchSchema.model_validate(payload)
-            result = await service.update(recipe_patch_payload_to_domain(existing, validated))
+            result = await service.update(
+                recipe_patch_payload_to_domain(existing, validated)
+            )
             logger.info("✅ Recipe patched via MCP", uuid=uuid, name=result.name)
-            return RecipeSchema.model_validate(await service.hydrate_recipe(result)).model_dump(mode="json")
+            return RecipeSchema.model_validate(
+                await service.hydrate_recipe(result)
+            ).model_dump(mode="json")
 
         @secure_tool(self._mcp, IMAGE_GENERATE_SCOPE)
         async def generate_recipe_image(
@@ -309,7 +335,12 @@ class RecipeMCP:
             ] = None,
             difficulty: Annotated[
                 int | None,
-                Field(default=None, ge=1, le=5, description="Optional difficulty level from 1 to 5."),
+                Field(
+                    default=None,
+                    ge=1,
+                    le=5,
+                    description="Optional difficulty level from 1 to 5.",
+                ),
             ] = None,
             origin_country: Annotated[
                 str | None,
@@ -323,7 +354,12 @@ class RecipeMCP:
             ] = None,
             price: Annotated[
                 int | None,
-                Field(default=None, ge=1, le=5, description="Optional price level from 1 to 5."),
+                Field(
+                    default=None,
+                    ge=1,
+                    le=5,
+                    description="Optional price level from 1 to 5.",
+                ),
             ] = None,
             favorite: Annotated[
                 bool | None,
@@ -331,15 +367,26 @@ class RecipeMCP:
             ] = None,
             season_month: Annotated[
                 int | None,
-                Field(default=None, ge=1, le=12, description="Optional month with a positive seasonality score."),
+                Field(
+                    default=None,
+                    ge=1,
+                    le=12,
+                    description="Optional month with a positive seasonality score.",
+                ),
             ] = None,
             status: Annotated[
                 RecipeStatus | None,
-                Field(default=None, description="Optional lifecycle status: draft, active, or archived."),
+                Field(
+                    default=None,
+                    description="Optional lifecycle status: draft, active, or archived.",
+                ),
             ] = None,
             meal_planner_eligible: Annotated[
                 bool | None,
-                Field(default=None, description="When true, return only active recipes with ingredients."),
+                Field(
+                    default=None,
+                    description="When true, return only active recipes with ingredients.",
+                ),
             ] = None,
             has_main_image: Annotated[
                 bool | None,
@@ -353,11 +400,18 @@ class RecipeMCP:
             ] = None,
             offset: Annotated[
                 int,
-                Field(default=0, ge=0, description="Number of matching recipes to skip."),
+                Field(
+                    default=0, ge=0, description="Number of matching recipes to skip."
+                ),
             ] = 0,
             limit: Annotated[
                 int | None,
-                Field(default=None, ge=1, le=200, description="Maximum number of recipes to return."),
+                Field(
+                    default=None,
+                    ge=1,
+                    le=200,
+                    description="Maximum number of recipes to return.",
+                ),
             ] = None,
             ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
@@ -370,8 +424,12 @@ class RecipeMCP:
             await inject_tenant_uri(ctx)
             hydrated, total = await service.find_page_filtered_hydrated(
                 name=name,
-                ingredient_uuid=to_uuid6(StdUUID(ingredient_uuid)) if ingredient_uuid else None,
-                equipment_uuid=to_uuid6(StdUUID(equipment_uuid)) if equipment_uuid else None,
+                ingredient_uuid=to_uuid6(StdUUID(ingredient_uuid))
+                if ingredient_uuid
+                else None,
+                equipment_uuid=to_uuid6(StdUUID(equipment_uuid))
+                if equipment_uuid
+                else None,
                 tag_uuid=to_uuid6(StdUUID(tag_uuid)) if tag_uuid else None,
                 difficulty=difficulty,
                 origin_country=origin_country.upper() if origin_country else None,
@@ -393,7 +451,9 @@ class RecipeMCP:
                 offset=offset,
                 limit=limit,
             )
-            return [RecipeSchema.model_validate(i).model_dump(mode="json") for i in hydrated]
+            return [
+                RecipeSchema.model_validate(i).model_dump(mode="json") for i in hydrated
+            ]
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def duplicate_recipe(
@@ -409,5 +469,11 @@ class RecipeMCP:
             """Duplicate a recipe aggregate, assigning it a new UUID."""
             await inject_tenant_uri(ctx)
             result = await service.duplicate(to_uuid6(StdUUID(uuid)))
-            logger.info("✅ Recipe duplicated via MCP", source_uuid=uuid, new_uuid=str(result.uuid))
-            return RecipeSchema.model_validate(await service.hydrate_recipe(result)).model_dump(mode="json")
+            logger.info(
+                "✅ Recipe duplicated via MCP",
+                source_uuid=uuid,
+                new_uuid=str(result.uuid),
+            )
+            return RecipeSchema.model_validate(
+                await service.hydrate_recipe(result)
+            ).model_dump(mode="json")

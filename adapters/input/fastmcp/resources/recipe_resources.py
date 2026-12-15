@@ -15,7 +15,9 @@ _RECENT_LIMIT = 10
 
 
 class RecipeResources:
-    def __init__(self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP) -> None:
+    def __init__(
+        self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP
+    ) -> None:
         self._service = service
         self._logger = logger
         self._mcp = mcp
@@ -36,15 +38,21 @@ class RecipeResources:
             await inject_tenant_uri(ctx)
             items = await service.find_all()
             sample = sorted(items, key=lambda i: i.created_at)[:_SAMPLE_LIMIT]
-            return json.dumps([RecipeSchema.model_validate(i).model_dump(mode="json") for i in sample])
+            return json.dumps(
+                [RecipeSchema.model_validate(i).model_dump(mode="json") for i in sample]
+            )
 
         @secure_resource(self._mcp, "recipes://recent")
         async def recent_recipes_resource(ctx: fastmcp.Context) -> str:
             """Last 10 recipes by creation date, newest first."""
             await inject_tenant_uri(ctx)
             items = await service.find_all()
-            recent = sorted(items, key=lambda i: i.created_at, reverse=True)[:_RECENT_LIMIT]
-            return json.dumps([RecipeSchema.model_validate(i).model_dump(mode="json") for i in recent])
+            recent = sorted(items, key=lambda i: i.created_at, reverse=True)[
+                :_RECENT_LIMIT
+            ]
+            return json.dumps(
+                [RecipeSchema.model_validate(i).model_dump(mode="json") for i in recent]
+            )
 
         @secure_resource(self._mcp, "recipe://{uuid}")
         async def get_recipe_resource(uuid: str, ctx: fastmcp.Context) -> str:
@@ -54,4 +62,6 @@ class RecipeResources:
             if result is None:
                 logger.warning("⚠️ Recipe not found via MCP resource", uuid=uuid)
                 return json.dumps(None)
-            return json.dumps(RecipeSchema.model_validate(result).model_dump(mode="json"))
+            return json.dumps(
+                RecipeSchema.model_validate(result).model_dump(mode="json")
+            )

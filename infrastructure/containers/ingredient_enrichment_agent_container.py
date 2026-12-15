@@ -15,5 +15,4 @@ def build_ingredient_enrichment_agent() -> IngredientEnrichmentAgent:
         timeout_seconds=float(
             os.getenv("INGREDIENT_ENRICHMENT_AGENT_MCP_TIMEOUT_SECONDS", "180")
         ),
-        tenant_uri=os.getenv("REKIPE_TENANT_URI"),
     )

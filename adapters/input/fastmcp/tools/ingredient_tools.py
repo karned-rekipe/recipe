@@ -2,9 +2,16 @@ import fastmcp
 from pydantic import Field
 from uuid6 import UUID
 
-from adapters.input.fastmcp.authorization import DELETE_SCOPE, IMAGE_GENERATE_SCOPE, WRITE_SCOPE, secure_tool
+from adapters.input.fastmcp.authorization import (
+    DELETE_SCOPE,
+    IMAGE_GENERATE_SCOPE,
+    WRITE_SCOPE,
+    secure_tool,
+)
 from adapters.input.fastmcp.dependencies import inject_tenant_uri
-from adapters.input.schemas.ingredient_enrichment_suggestion_schema import IngredientEnrichmentSuggestionSchema
+from adapters.input.schemas.ingredient_enrichment_suggestion_schema import (
+    IngredientEnrichmentSuggestionSchema,
+)
 from adapters.input.schemas.ingredient_schema import (
     IngredientCatalogAssignmentOperationSchema,
     IngredientCatalogAssignmentPatchSchema,
@@ -12,7 +19,9 @@ from adapters.input.schemas.ingredient_schema import (
 )
 from adapters.input.schemas.recipe_schema import RecipeSchema
 from application.commands import IngredientCatalogAssignmentPatchCommand
-from application.services.ingredient_enrichment_suggestion_service import IngredientEnrichmentSuggestionService
+from application.services.ingredient_enrichment_suggestion_service import (
+    IngredientEnrichmentSuggestionService,
+)
 from application.services.ingredient_service import (
     IngredientCatalogAssignmentNotFoundError,
     IngredientCatalogAssignmentVersionConflictError,
@@ -22,19 +31,21 @@ from application.services.ingredient_service import (
 from application.services.recipe_service import RecipeService
 from arclith.domain.ports.logger import Logger
 from domain.models.ingredient import Ingredient
-from domain.models.ingredient_enrichment_suggestion import IngredientEnrichmentSuggestion
+from domain.models.ingredient_enrichment_suggestion import (
+    IngredientEnrichmentSuggestion,
+)
 from typing import Annotated
 from uuid import UUID as StdUUID
 
 
 class IngredientMCP:
     def __init__(
-            self,
-            service: IngredientService,
-            logger: Logger,
-            mcp: fastmcp.FastMCP,
-            recipe_service: RecipeService | None = None,
-            suggestion_service: IngredientEnrichmentSuggestionService | None = None,
+        self,
+        service: IngredientService,
+        logger: Logger,
+        mcp: fastmcp.FastMCP,
+        recipe_service: RecipeService | None = None,
+        suggestion_service: IngredientEnrichmentSuggestionService | None = None,
     ) -> None:
         self._service = service
         self._logger = logger
@@ -54,14 +65,19 @@ class IngredientMCP:
         suggestion_service = self._suggestion_service
         to_uuid6 = self._to_uuid6
 
-        async def hydrate_ingredients_with_media_previews(items: list[Ingredient]) -> list[dict]:
+        async def hydrate_ingredients_with_media_previews(
+            items: list[Ingredient],
+        ) -> list[dict]:
             items_without_image = [
                 item
                 for item in items
-                if not item.media_profile.main_image_uri or not item.media_profile.main_image_uri.strip()
+                if not item.media_profile.main_image_uri
+                or not item.media_profile.main_image_uri.strip()
             ]
             suggested_media_profiles = (
-                await suggestion_service.find_suggested_media_profiles([item.uuid for item in items_without_image])
+                await suggestion_service.find_suggested_media_profiles(
+                    [item.uuid for item in items_without_image]
+                )
                 if suggestion_service is not None and items_without_image
                 else {}
             )
@@ -98,7 +114,9 @@ class IngredientMCP:
                 "status": status,
                 "changed_fields": list(changed_fields),
                 "version": ingredient.version,
-                "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
+                "ingredient": IngredientSchema.model_validate(hydrated).model_dump(
+                    mode="json"
+                ),
             }
 
         def assignment_error(exc: Exception) -> tuple[str, str]:
@@ -112,18 +130,56 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def create_ingredient(
-                name: Annotated[str, Field(
+            name: Annotated[
+                str,
+                Field(
                     description="Ingredient name (e.g. 'Tomate', 'Farine de blé'). Will be normalized (spaces trimmed).",
-                    examples=["Tomate", "Farine de blé"])],
-                rayon_uuid: Annotated[str | None, Field(default=None, description="Shelf/aisle UUID.")] = None,
-                group_uuid: Annotated[str | None, Field(default=None, description="Food group UUID.")] = None,
-                main_supplier_uuid: Annotated[str | None, Field(default=None, description="Preferred supplier UUID.")] = None,
-                secondary_supplier_uuids: Annotated[list[str] | None, Field(default=None, description="Other possible supplier UUIDs.")] = None,
-                green_score: Annotated[int | None, Field(default=None, description="Environmental score (OpenFoodFacts scale, ≥0).", examples=[80])] = None,
-                unit: Annotated[str | None, Field(default=None, description="Unit of measure.", examples=["g", "ml", "pièce"])] = None,
-                quantity: Annotated[float | None, Field(default=None, description="Default quantity (≥0).", examples=[100.0])] = None,
-                season_months: Annotated[dict[int, int], Field(description="Seasonality map: month (1-12) → score (1-3), 3=peak season.", examples=[{6: 2, 7: 3, 8: 3, 9: 2}])] = {},
-                ctx: fastmcp.Context | None = None,
+                    examples=["Tomate", "Farine de blé"],
+                ),
+            ],
+            rayon_uuid: Annotated[
+                str | None, Field(default=None, description="Shelf/aisle UUID.")
+            ] = None,
+            group_uuid: Annotated[
+                str | None, Field(default=None, description="Food group UUID.")
+            ] = None,
+            main_supplier_uuid: Annotated[
+                str | None, Field(default=None, description="Preferred supplier UUID.")
+            ] = None,
+            secondary_supplier_uuids: Annotated[
+                list[str] | None,
+                Field(default=None, description="Other possible supplier UUIDs."),
+            ] = None,
+            green_score: Annotated[
+                int | None,
+                Field(
+                    default=None,
+                    description="Environmental score (OpenFoodFacts scale, ≥0).",
+                    examples=[80],
+                ),
+            ] = None,
+            unit: Annotated[
+                str | None,
+                Field(
+                    default=None,
+                    description="Unit of measure.",
+                    examples=["g", "ml", "pièce"],
+                ),
+            ] = None,
+            quantity: Annotated[
+                float | None,
+                Field(
+                    default=None, description="Default quantity (≥0).", examples=[100.0]
+                ),
+            ] = None,
+            season_months: Annotated[
+                dict[int, int],
+                Field(
+                    description="Seasonality map: month (1-12) → score (1-3), 3=peak season.",
+                    examples=[{6: 2, 7: 3, 8: 3, 9: 2}],
+                ),
+            ] = {},
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Create a new ingredient.
 
@@ -131,25 +187,39 @@ class IngredientMCP:
             Fields returned: uuid, name, rayon, group, green_score, unit, quantity, season_months, created_at, updated_at, version.
             """
             await inject_tenant_uri(ctx)
-            result = await service.create(Ingredient(
-                name=name,
-                rayon_uuid=to_uuid6(StdUUID(rayon_uuid)) if rayon_uuid else None,
-                group_uuid=to_uuid6(StdUUID(group_uuid)) if group_uuid else None,
-                main_supplier_uuid=to_uuid6(StdUUID(main_supplier_uuid)) if main_supplier_uuid else None,
-                secondary_supplier_uuids=[to_uuid6(StdUUID(uuid)) for uuid in secondary_supplier_uuids or []],
-                green_score=green_score,
-                unit=unit,
-                quantity=quantity,
-                season_months=season_months,
-            ))
-            logger.info("✅ Ingredient created via MCP", uuid=str(result.uuid), name=result.name)
+            result = await service.create(
+                Ingredient(
+                    name=name,
+                    rayon_uuid=to_uuid6(StdUUID(rayon_uuid)) if rayon_uuid else None,
+                    group_uuid=to_uuid6(StdUUID(group_uuid)) if group_uuid else None,
+                    main_supplier_uuid=to_uuid6(StdUUID(main_supplier_uuid))
+                    if main_supplier_uuid
+                    else None,
+                    secondary_supplier_uuids=[
+                        to_uuid6(StdUUID(uuid))
+                        for uuid in secondary_supplier_uuids or []
+                    ],
+                    green_score=green_score,
+                    unit=unit,
+                    quantity=quantity,
+                    season_months=season_months,
+                )
+            )
+            logger.info(
+                "✅ Ingredient created via MCP", uuid=str(result.uuid), name=result.name
+            )
             return IngredientSchema.model_validate(result).model_dump()
 
         @secure_tool(self._mcp)
         async def get_ingredient(
-                uuid: Annotated[str, Field(description="UUID (UUIDv7) of the ingredient to retrieve.",
-                                           examples=["01951234-5678-7abc-def0-123456789abc"])],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient to retrieve.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> dict | None:
             """Get an ingredient by its UUID.
 
@@ -166,18 +236,43 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def update_ingredient(
-                uuid: Annotated[str, Field(description="UUID (UUIDv7) of the ingredient to update.",
-                                           examples=["01951234-5678-7abc-def0-123456789abc"])],
-                name: Annotated[str, Field(description="New ingredient name.", examples=["Farine complète"])],
-                rayon_uuid: Annotated[str | None, Field(default=None, description="Shelf/aisle UUID.")] = None,
-                group_uuid: Annotated[str | None, Field(default=None, description="Food group UUID.")] = None,
-                main_supplier_uuid: Annotated[str | None, Field(default=None, description="Preferred supplier UUID.")] = None,
-                secondary_supplier_uuids: Annotated[list[str] | None, Field(default=None, description="Other possible supplier UUIDs.")] = None,
-                green_score: Annotated[int | None, Field(default=None, description="Environmental score.")] = None,
-                unit: Annotated[str | None, Field(default=None, description="Unit of measure.")] = None,
-                quantity: Annotated[float | None, Field(default=None, description="Default quantity.")] = None,
-                season_months: Annotated[dict[int, int], Field(description="Seasonality map.")] = {},
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient to update.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            name: Annotated[
+                str,
+                Field(description="New ingredient name.", examples=["Farine complète"]),
+            ],
+            rayon_uuid: Annotated[
+                str | None, Field(default=None, description="Shelf/aisle UUID.")
+            ] = None,
+            group_uuid: Annotated[
+                str | None, Field(default=None, description="Food group UUID.")
+            ] = None,
+            main_supplier_uuid: Annotated[
+                str | None, Field(default=None, description="Preferred supplier UUID.")
+            ] = None,
+            secondary_supplier_uuids: Annotated[
+                list[str] | None,
+                Field(default=None, description="Other possible supplier UUIDs."),
+            ] = None,
+            green_score: Annotated[
+                int | None, Field(default=None, description="Environmental score.")
+            ] = None,
+            unit: Annotated[
+                str | None, Field(default=None, description="Unit of measure.")
+            ] = None,
+            quantity: Annotated[
+                float | None, Field(default=None, description="Default quantity.")
+            ] = None,
+            season_months: Annotated[
+                dict[int, int], Field(description="Seasonality map.")
+            ] = {},
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Replace an existing ingredient (PUT semantics).
 
@@ -185,48 +280,55 @@ class IngredientMCP:
             Returns the updated ingredient.
             """
             await inject_tenant_uri(ctx)
-            result = await service.update(Ingredient(
-                uuid=to_uuid6(StdUUID(uuid)),
-                name=name,
-                rayon_uuid=to_uuid6(StdUUID(rayon_uuid)) if rayon_uuid else None,
-                group_uuid=to_uuid6(StdUUID(group_uuid)) if group_uuid else None,
-                main_supplier_uuid=to_uuid6(StdUUID(main_supplier_uuid)) if main_supplier_uuid else None,
-                secondary_supplier_uuids=[to_uuid6(StdUUID(supplier_uuid)) for supplier_uuid in secondary_supplier_uuids or []],
-                green_score=green_score,
-                unit=unit,
-                quantity=quantity,
-                season_months=season_months,
-            ))
+            result = await service.update(
+                Ingredient(
+                    uuid=to_uuid6(StdUUID(uuid)),
+                    name=name,
+                    rayon_uuid=to_uuid6(StdUUID(rayon_uuid)) if rayon_uuid else None,
+                    group_uuid=to_uuid6(StdUUID(group_uuid)) if group_uuid else None,
+                    main_supplier_uuid=to_uuid6(StdUUID(main_supplier_uuid))
+                    if main_supplier_uuid
+                    else None,
+                    secondary_supplier_uuids=[
+                        to_uuid6(StdUUID(supplier_uuid))
+                        for supplier_uuid in secondary_supplier_uuids or []
+                    ],
+                    green_score=green_score,
+                    unit=unit,
+                    quantity=quantity,
+                    season_months=season_months,
+                )
+            )
             logger.info("✅ Ingredient updated via MCP", uuid=uuid, name=result.name)
             return IngredientSchema.model_validate(result).model_dump()
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def patch_ingredient_catalog_assignment(
-                ingredient_uuid: Annotated[
-                    str,
-                    Field(
-                        description="Ingredient UUID returned by list_ingredients or get_ingredient.",
-                        examples=["01951234-5678-7abc-def0-123456789abc"],
-                    ),
-                ],
-                patch: Annotated[
-                    IngredientCatalogAssignmentPatchSchema,
-                    Field(
-                        description=(
-                            "Assignment-only patch. Omitted fields are preserved, null removes rayon/main supplier, "
-                            "and [] clears secondary suppliers."
-                        )
-                    ),
-                ],
-                expected_version: Annotated[
-                    int | None,
-                    Field(
-                        default=None,
-                        ge=1,
-                        description="Version returned by the last read; stale versions are rejected without writing.",
-                    ),
-                ] = None,
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[
+                str,
+                Field(
+                    description="Ingredient UUID returned by list_ingredients or get_ingredient.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            patch: Annotated[
+                IngredientCatalogAssignmentPatchSchema,
+                Field(
+                    description=(
+                        "Assignment-only patch. Omitted fields are preserved, null removes rayon/main supplier, "
+                        "and [] clears secondary suppliers."
+                    )
+                ),
+            ],
+            expected_version: Annotated[
+                int | None,
+                Field(
+                    default=None,
+                    ge=1,
+                    description="Version returned by the last read; stale versions are rejected without writing.",
+                ),
+            ] = None,
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Patch only an ingredient's rayon and supplier assignments.
 
@@ -261,22 +363,22 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def patch_ingredient_catalog_assignments_batch(
-                operations: Annotated[
-                    list[IngredientCatalogAssignmentOperationSchema],
-                    Field(
-                        min_length=1,
-                        max_length=500,
-                        description="Unique ingredient operations. Retry only failed items from a partial result.",
-                    ),
-                ],
-                dry_run: Annotated[
-                    bool,
-                    Field(
-                        default=True,
-                        description="When true, validate and preview every operation without writing.",
-                    ),
-                ] = True,
-                ctx: fastmcp.Context | None = None,
+            operations: Annotated[
+                list[IngredientCatalogAssignmentOperationSchema],
+                Field(
+                    min_length=1,
+                    max_length=500,
+                    description="Unique ingredient operations. Retry only failed items from a partial result.",
+                ),
+            ],
+            dry_run: Annotated[
+                bool,
+                Field(
+                    default=True,
+                    description="When true, validate and preview every operation without writing.",
+                ),
+            ] = True,
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Validate or apply a resumable batch of assignment-only ingredient patches.
 
@@ -305,10 +407,12 @@ class IngredientMCP:
                     "ingredient_uuid": str(operation.ingredient_uuid),
                 }
                 if uuid_counts[str(operation.ingredient_uuid)] > 1:
-                    operation_result.update({
-                        "status": "invalid",
-                        "error": "Duplicate ingredient_uuid in batch",
-                    })
+                    operation_result.update(
+                        {
+                            "status": "invalid",
+                            "error": "Duplicate ingredient_uuid in batch",
+                        }
+                    )
                     validation_failed = True
                     results.append(operation_result)
                     continue
@@ -334,24 +438,30 @@ class IngredientMCP:
 
                 validated[index] = (operation, command, preview)
                 hydrated = await service.hydrate_ingredient(preview.proposed)
-                operation_result.update({
-                    "status": "preview" if dry_run else "validated",
-                    "changed_fields": list(preview.changed_fields),
-                    "current_version": preview.current.version,
-                    "proposed_version": (
-                        preview.current.version + 1
-                        if preview.changed_fields
-                        else preview.current.version
-                    ),
-                    "ingredient": IngredientSchema.model_validate(hydrated).model_dump(mode="json"),
-                })
+                operation_result.update(
+                    {
+                        "status": "preview" if dry_run else "validated",
+                        "changed_fields": list(preview.changed_fields),
+                        "current_version": preview.current.version,
+                        "proposed_version": (
+                            preview.current.version + 1
+                            if preview.changed_fields
+                            else preview.current.version
+                        ),
+                        "ingredient": IngredientSchema.model_validate(
+                            hydrated
+                        ).model_dump(mode="json"),
+                    }
+                )
                 results.append(operation_result)
 
             if validation_failed:
                 for result in results:
                     if result["status"] == "validated":
                         result["status"] = "not_applied"
-                        result["error"] = "Batch validation failed; no operation was written"
+                        result["error"] = (
+                            "Batch validation failed; no operation was written"
+                        )
                 return {
                     "dry_run": dry_run,
                     "atomicity": "non_atomic",
@@ -401,23 +511,27 @@ class IngredientMCP:
                 ) as exc:
                     status, message = assignment_error(exc)
                     operation_result.clear()
-                    operation_result.update({
-                        "index": index,
-                        "ingredient_uuid": str(operation.ingredient_uuid),
-                        "status": status,
-                        "error": message,
-                    })
+                    operation_result.update(
+                        {
+                            "index": index,
+                            "ingredient_uuid": str(operation.ingredient_uuid),
+                            "status": status,
+                            "error": message,
+                        }
+                    )
                     error_count += 1
                     continue
                 except Exception as exc:
                     operation_result.clear()
-                    operation_result.update({
-                        "index": index,
-                        "ingredient_uuid": str(operation.ingredient_uuid),
-                        "status": "indeterminate",
-                        "persistence": "indeterminate",
-                        "error": str(exc),
-                    })
+                    operation_result.update(
+                        {
+                            "index": index,
+                            "ingredient_uuid": str(operation.ingredient_uuid),
+                            "status": "indeterminate",
+                            "persistence": "indeterminate",
+                            "error": str(exc),
+                        }
+                    )
                     error_count += 1
                     indeterminate_count += 1
                     for remaining_index in range(index + 1, len(results)):
@@ -433,12 +547,14 @@ class IngredientMCP:
                     break
 
                 status = "applied" if changed_fields else "unchanged"
-                operation_result.update({
-                    "status": status,
-                    "persistence": "confirmed",
-                    "changed_fields": list(changed_fields),
-                    "version": updated.version,
-                })
+                operation_result.update(
+                    {
+                        "status": status,
+                        "persistence": "confirmed",
+                        "changed_fields": list(changed_fields),
+                        "version": updated.version,
+                    }
+                )
                 operation_result.pop("current_version", None)
                 operation_result.pop("proposed_version", None)
                 operation_result.pop("ingredient", None)
@@ -472,9 +588,14 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, DELETE_SCOPE)
         async def delete_ingredient(
-                uuid: Annotated[str, Field(description="UUID (UUIDv7) of the ingredient to delete.",
-                                           examples=["01951234-5678-7abc-def0-123456789abc"])],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient to delete.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> None:
             """Soft-delete an ingredient.
 
@@ -484,17 +605,24 @@ class IngredientMCP:
             """
             await inject_tenant_uri(ctx)
             ingredient_uuid = to_uuid6(StdUUID(uuid))
-            if recipe_service is not None and await recipe_service.is_ingredient_used(ingredient_uuid):
+            if recipe_service is not None and await recipe_service.is_ingredient_used(
+                ingredient_uuid
+            ):
                 raise ValueError("Ingredient is used by at least one recipe")
             await service.delete(ingredient_uuid)
             logger.info("✅ Ingredient deleted via MCP", uuid=uuid)
 
         @secure_tool(self._mcp)
         async def list_ingredients(
-                name: Annotated[str | None, Field(default=None,
-                                                  description="Optional partial name filter, case-insensitive. E.g. 'tom' will return 'Tomate'.",
-                                                  examples=["tomate", None])] = None,
-                ctx: fastmcp.Context | None = None,
+            name: Annotated[
+                str | None,
+                Field(
+                    default=None,
+                    description="Optional partial name filter, case-insensitive. E.g. 'tom' will return 'Tomate'.",
+                    examples=["tomate", None],
+                ),
+            ] = None,
+            ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
             """List all active (non-deleted) ingredients.
 
@@ -502,10 +630,14 @@ class IngredientMCP:
             Each item: uuid, name, rayon, group, green_score, unit, quantity, season_months, created_at, updated_at, version.
             """
             await inject_tenant_uri(ctx)
-            items = await service.find_by_name(name) if name else await service.find_all()
+            items = (
+                await service.find_by_name(name) if name else await service.find_all()
+            )
             logger.info("✅ Ingredients listed via MCP", count=len(items), filter=name)
             hydrated = await hydrate_ingredients_with_media_previews(items)
-            return [IngredientSchema.model_validate(item).model_dump() for item in hydrated]
+            return [
+                IngredientSchema.model_validate(item).model_dump() for item in hydrated
+            ]
 
         @secure_tool(self._mcp)
         async def list_units(ctx: fastmcp.Context | None = None) -> list[dict]:
@@ -515,14 +647,14 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE, IMAGE_GENERATE_SCOPE)
         async def complete_ingredient(
-                uuid: Annotated[
-                    str,
-                    Field(
-                        description="UUID (UUIDv7) of the ingredient to complete with AI.",
-                        examples=["01951234-5678-7abc-def0-123456789abc"],
-                    ),
-                ],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient to complete with AI.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Complete missing ingredient data and propose an image only when none exists."""
             await inject_tenant_uri(ctx)
@@ -538,14 +670,14 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, IMAGE_GENERATE_SCOPE)
         async def generate_ingredient_image(
-                uuid: Annotated[
-                    str,
-                    Field(
-                        description="UUID (UUIDv7) of the ingredient requiring an image suggestion.",
-                        examples=["01951234-5678-7abc-def0-123456789abc"],
-                    ),
-                ],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient requiring an image suggestion.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Generate one constrained ingredient image and create a reviewable suggestion."""
             await inject_tenant_uri(ctx)
@@ -562,11 +694,11 @@ class IngredientMCP:
 
         @secure_tool(self._mcp)
         async def convert_ingredient_unit(
-                ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
-                quantity: Annotated[float, Field(description="Quantity to convert.", gt=0)],
-                from_unit: Annotated[str, Field(description="Source unit code.")],
-                to_unit: Annotated[str, Field(description="Target unit code.")],
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
+            quantity: Annotated[float, Field(description="Quantity to convert.", gt=0)],
+            from_unit: Annotated[str, Field(description="Source unit code.")],
+            to_unit: Annotated[str, Field(description="Target unit code.")],
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Convert an ingredient quantity using global or ingredient-specific conversions."""
             await inject_tenant_uri(ctx)
@@ -588,9 +720,14 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def duplicate_ingredient(
-                uuid: Annotated[str, Field(description="UUID (UUIDv7) of the ingredient to duplicate.",
-                                           examples=["01951234-5678-7abc-def0-123456789abc"])],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient to duplicate.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Duplicate an ingredient, assigning it a new UUID.
 
@@ -599,14 +736,23 @@ class IngredientMCP:
             """
             await inject_tenant_uri(ctx)
             result = await service.duplicate(to_uuid6(StdUUID(uuid)))
-            logger.info("✅ Ingredient duplicated via MCP", source_uuid=uuid, new_uuid=str(result.uuid))
+            logger.info(
+                "✅ Ingredient duplicated via MCP",
+                source_uuid=uuid,
+                new_uuid=str(result.uuid),
+            )
             return IngredientSchema.model_validate(result).model_dump()
 
         @secure_tool(self._mcp)
         async def list_recipes_for_ingredient(
-                uuid: Annotated[str, Field(description="UUID (UUIDv7) of the ingredient.",
-                                           examples=["01951234-5678-7abc-def0-123456789abc"])],
-                ctx: fastmcp.Context | None = None,
+            uuid: Annotated[
+                str,
+                Field(
+                    description="UUID (UUIDv7) of the ingredient.",
+                    examples=["01951234-5678-7abc-def0-123456789abc"],
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
             """List recipes using an ingredient."""
             await inject_tenant_uri(ctx)
@@ -617,11 +763,18 @@ class IngredientMCP:
                 offset=0,
                 limit=None,
             )
-            logger.info("✅ Ingredient recipes listed via MCP", uuid=uuid, count=len(items))
-            return [RecipeSchema.model_validate(item).model_dump(mode="json") for item in items]
+            logger.info(
+                "✅ Ingredient recipes listed via MCP", uuid=uuid, count=len(items)
+            )
+            return [
+                RecipeSchema.model_validate(item).model_dump(mode="json")
+                for item in items
+            ]
 
         @secure_tool(self._mcp)
-        async def list_ingredient_duplicates(ctx: fastmcp.Context | None = None) -> list[dict]:
+        async def list_ingredient_duplicates(
+            ctx: fastmcp.Context | None = None,
+        ) -> list[dict]:
             """List ingredient duplicate groups detected by normalized name."""
             await inject_tenant_uri(ctx)
             groups = await service.find_duplicate_groups()
@@ -629,16 +782,26 @@ class IngredientMCP:
             return [
                 {
                     "normalized_name": group["normalized_name"],
-                    "items": [{"uuid": str(item["uuid"]), "name": item["name"]} for item in group["items"]],
+                    "items": [
+                        {"uuid": str(item["uuid"]), "name": item["name"]}
+                        for item in group["items"]
+                    ],
                 }
                 for group in groups
             ]
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def merge_ingredient_duplicates(
-                target_uuid: Annotated[str, Field(description="Canonical ingredient UUID to keep.")],
-                duplicate_uuids: Annotated[list[str], Field(description="Duplicate ingredient UUIDs to merge into the target.")],
-                ctx: fastmcp.Context | None = None,
+            target_uuid: Annotated[
+                str, Field(description="Canonical ingredient UUID to keep.")
+            ],
+            duplicate_uuids: Annotated[
+                list[str],
+                Field(
+                    description="Duplicate ingredient UUIDs to merge into the target."
+                ),
+            ],
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Merge ingredient duplicates into an explicit canonical target."""
             await inject_tenant_uri(ctx)
@@ -663,18 +826,30 @@ class IngredientMCP:
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def create_ingredient_enrichment_suggestion(
-                ingredient_uuid: Annotated[str, Field(description="Ingredient UUID targeted by the suggestion.")],
-                run_uuid: Annotated[str, Field(description="Agent run UUID that produced the suggestion.")],
-                proposed_patch: Annotated[dict, Field(description="Top-level Ingredient V5 patch to propose.")],
-                field_confidences: Annotated[dict[str, float] | None, Field(default=None)] = None,
-                field_sources: Annotated[dict[str, str] | None, Field(default=None)] = None,
-                reasoning_summary: Annotated[str, Field(default="", description="Short explanation for humans.")] = "",
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[
+                str, Field(description="Ingredient UUID targeted by the suggestion.")
+            ],
+            run_uuid: Annotated[
+                str, Field(description="Agent run UUID that produced the suggestion.")
+            ],
+            proposed_patch: Annotated[
+                dict, Field(description="Top-level Ingredient V5 patch to propose.")
+            ],
+            field_confidences: Annotated[
+                dict[str, float] | None, Field(default=None)
+            ] = None,
+            field_sources: Annotated[dict[str, str] | None, Field(default=None)] = None,
+            reasoning_summary: Annotated[
+                str, Field(default="", description="Short explanation for humans.")
+            ] = "",
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Create a V5 enrichment suggestion for an ingredient."""
             await inject_tenant_uri(ctx)
             if suggestion_service is None:
-                raise RuntimeError("Ingredient enrichment suggestion service is not available")
+                raise RuntimeError(
+                    "Ingredient enrichment suggestion service is not available"
+                )
             suggestion = await suggestion_service.create(
                 IngredientEnrichmentSuggestion(
                     ingredient_uuid=to_uuid6(StdUUID(ingredient_uuid)),
@@ -689,50 +864,76 @@ class IngredientMCP:
 
         @secure_tool(self._mcp)
         async def list_ingredient_enrichment_suggestions(
-                ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
+            ctx: fastmcp.Context | None = None,
         ) -> list[dict]:
             """List V5 enrichment suggestions for an ingredient."""
             await inject_tenant_uri(ctx)
             if suggestion_service is None:
-                raise RuntimeError("Ingredient enrichment suggestion service is not available")
-            suggestions = await suggestion_service.find_by_ingredient_uuid(to_uuid6(StdUUID(ingredient_uuid)))
-            return [IngredientEnrichmentSuggestionSchema.model_validate(item).model_dump(mode="json") for item in suggestions]
+                raise RuntimeError(
+                    "Ingredient enrichment suggestion service is not available"
+                )
+            suggestions = await suggestion_service.find_by_ingredient_uuid(
+                to_uuid6(StdUUID(ingredient_uuid))
+            )
+            return [
+                IngredientEnrichmentSuggestionSchema.model_validate(item).model_dump(
+                    mode="json"
+                )
+                for item in suggestions
+            ]
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def apply_ingredient_enrichment_suggestion(
-                ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
-                suggestion_uuid: Annotated[str, Field(description="Suggestion UUID.")],
-                fields: Annotated[list[str] | None, Field(default=None, description="Optional top-level fields to apply.")] = None,
-                force: Annotated[bool, Field(default=False, description="Allow overwriting validated fields.")] = False,
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
+            suggestion_uuid: Annotated[str, Field(description="Suggestion UUID.")],
+            fields: Annotated[
+                list[str] | None,
+                Field(default=None, description="Optional top-level fields to apply."),
+            ] = None,
+            force: Annotated[
+                bool,
+                Field(default=False, description="Allow overwriting validated fields."),
+            ] = False,
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Apply selected fields from a V5 enrichment suggestion."""
             await inject_tenant_uri(ctx)
             if suggestion_service is None:
-                raise RuntimeError("Ingredient enrichment suggestion service is not available")
+                raise RuntimeError(
+                    "Ingredient enrichment suggestion service is not available"
+                )
             suggestion = await suggestion_service.apply(
                 to_uuid6(StdUUID(ingredient_uuid)),
                 to_uuid6(StdUUID(suggestion_uuid)),
                 fields=fields,
                 force=force,
             )
-            return IngredientEnrichmentSuggestionSchema.model_validate(suggestion).model_dump(mode="json")
+            return IngredientEnrichmentSuggestionSchema.model_validate(
+                suggestion
+            ).model_dump(mode="json")
 
         @secure_tool(self._mcp, WRITE_SCOPE)
         async def reject_ingredient_enrichment_suggestion(
-                ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
-                suggestion_uuid: Annotated[str, Field(description="Suggestion UUID.")],
-                fields: Annotated[list[str] | None, Field(default=None, description="Optional top-level fields to reject.")] = None,
-                ctx: fastmcp.Context | None = None,
+            ingredient_uuid: Annotated[str, Field(description="Ingredient UUID.")],
+            suggestion_uuid: Annotated[str, Field(description="Suggestion UUID.")],
+            fields: Annotated[
+                list[str] | None,
+                Field(default=None, description="Optional top-level fields to reject."),
+            ] = None,
+            ctx: fastmcp.Context | None = None,
         ) -> dict:
             """Reject a V5 enrichment suggestion."""
             await inject_tenant_uri(ctx)
             if suggestion_service is None:
-                raise RuntimeError("Ingredient enrichment suggestion service is not available")
+                raise RuntimeError(
+                    "Ingredient enrichment suggestion service is not available"
+                )
             suggestion = await suggestion_service.reject(
                 to_uuid6(StdUUID(ingredient_uuid)),
                 to_uuid6(StdUUID(suggestion_uuid)),
                 fields=fields,
             )
-            return IngredientEnrichmentSuggestionSchema.model_validate(suggestion).model_dump(mode="json")
+            return IngredientEnrichmentSuggestionSchema.model_validate(
+                suggestion
+            ).model_dump(mode="json")

@@ -22,7 +22,10 @@ def service(repo, logger):
 
 @pytest.fixture
 async def client(service, logger, mcp_app):
-    with patch("adapters.input.fastmcp.resources.recipe_resources.inject_tenant_uri", new=AsyncMock()):
+    with patch(
+        "adapters.input.fastmcp.resources.recipe_resources.inject_tenant_uri",
+        new=AsyncMock(),
+    ):
         RecipeResources(service, logger, mcp_app)
         async with fastmcp.Client(mcp_app) as c:
             yield c
@@ -33,6 +36,7 @@ def _json(result: list) -> list | dict | None:
 
 
 # --- recipes://sample ---
+
 
 async def test_sample_empty(client):
     result = await client.read_resource("recipes://sample")
@@ -58,6 +62,7 @@ async def test_sample_is_oldest_first(client, service):
 
 # --- recipes://recent ---
 
+
 async def test_recent_empty(client):
     result = await client.read_resource("recipes://recent")
     assert _json(result) == []
@@ -81,6 +86,7 @@ async def test_recent_is_newest_first(client, service):
 
 
 # --- recipe://{uuid} ---
+
 
 async def test_get_resource_found(client, service):
     item = await service.create(Recipe(name="Sel"))

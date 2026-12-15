@@ -5,6 +5,18 @@ import pytest
 from adapters.output.ingredient_agent import MCPIngredientEnrichmentAgent
 
 
+@pytest.fixture(autouse=True)
+def _caller_headers(monkeypatch):
+    monkeypatch.setattr(
+        "adapters.output.ingredient_agent.mcp_ingredient_enrichment_agent.downstream_headers",
+        lambda: {
+            "Authorization": "Bearer caller-token",
+            "X-Rekipe-Tenant-Id": "fc880718-cfc4-57e4-b7c5-2ceaad4199af",
+            "X-Request-Id": "request-1",
+        },
+    )
+
+
 async def test_agent_calls_internal_mcp_tool(monkeypatch):
     captured: dict = {}
 
@@ -45,7 +57,6 @@ async def test_agent_calls_internal_mcp_tool(monkeypatch):
     agent = MCPIngredientEnrichmentAgent(
         "http://ingredient-agent:8034/mcp",
         timeout_seconds=42,
-        tenant_uri="foyer-demo",
     )
 
     result = await agent.generate(ingredient_uuid="ingredient-1")
@@ -53,7 +64,11 @@ async def test_agent_calls_internal_mcp_tool(monkeypatch):
     assert result.suggestion_uuid == "suggestion-1"
     assert captured == {
         "url": "http://ingredient-agent:8034/mcp",
-        "headers": {"X-Tenant-URI": "foyer-demo"},
+        "headers": {
+            "Authorization": "Bearer caller-token",
+            "X-Rekipe-Tenant-Id": "fc880718-cfc4-57e4-b7c5-2ceaad4199af",
+            "X-Request-Id": "request-1",
+        },
         "client_timeout": 42,
         "name": "generate_ingredient_image",
         "args": {"ingredient_uuid": "ingredient-1"},

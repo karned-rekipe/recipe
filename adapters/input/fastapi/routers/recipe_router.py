@@ -42,11 +42,16 @@ from arclith.adapters.input.schemas.response_wrapper import (
 from arclith.domain.ports.logger import Logger
 from domain.ports.output.image_generator import ImageGenerationRateLimitError
 
+
 class RecipeRouter:
     def __init__(self, service: RecipeService, logger: Logger) -> None:
         self._service = service
         self._logger = logger
-        self.router = APIRouter(prefix="/v1/recipes", tags=["recipes"], dependencies=[Depends(inject_tenant_uri)])
+        self.router = APIRouter(
+            prefix="/v1/recipes",
+            tags=["recipes"],
+            dependencies=[Depends(inject_tenant_uri)],
+        )
         self._register_routes()
 
     def _register_routes(self) -> None:
@@ -57,7 +62,7 @@ class RecipeRouter:
             summary="Create recipe",
             response_model=None,
             status_code=201,
-            responses = {
+            responses={
                 400: {"description": "Invalid payload"},
                 422: {"description": "Validation failed"},
             },
@@ -107,7 +112,7 @@ class RecipeRouter:
             summary="Get recipe",
             response_model=ApiResponse[RecipeSchema],
             status_code=200,
-            responses = {
+            responses={
                 404: {"description": "Recipe not found"},
             },
         )
@@ -118,9 +123,11 @@ class RecipeRouter:
             endpoint=self.update_recipe,
             summary="Replace recipe",
             status_code=204,
-            responses = {
+            responses={
                 404: {"description": "Recipe not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -130,9 +137,11 @@ class RecipeRouter:
             endpoint=self.patch_recipe,
             summary="Partially update recipe",
             status_code=204,
-            responses = {
+            responses={
                 404: {"description": "Recipe not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -142,7 +151,7 @@ class RecipeRouter:
             endpoint=self.delete_recipe,
             summary="Delete recipe",
             status_code=204,
-            responses = {
+            responses={
                 404: {"description": "Recipe not found"},
             },
             dependencies=[Depends(require_auth)],
@@ -154,7 +163,7 @@ class RecipeRouter:
             summary="Duplicate recipe",
             response_model=None,
             status_code=201,
-            responses = {
+            responses={
                 404: {"description": "Recipe not found"},
             },
         )
@@ -241,10 +250,10 @@ class RecipeRouter:
     async def create_recipe(
         self,
         payload: RecipeCreateSchema,
-            response: Response,
-            request: Request,
+        response: Response,
+        request: Request,
         duration_ms: Annotated[float, Depends(get_duration_ms)],
-            prefer: Annotated[str | None, Header()] = None,
+        prefer: Annotated[str | None, Header()] = None,
     ) -> ApiResponse[RecipeCreatedSchema] | ApiResponse[RecipeSchema]:
         """Create a new complete recipe aggregate.
 
@@ -270,7 +279,9 @@ class RecipeRouter:
         ```
         """
         try:
-            result = await self._service.create(recipe_create_payload_to_domain(payload))
+            result = await self._service.create(
+                recipe_create_payload_to_domain(payload)
+            )
         except (RecipeComponentCycleError, RecipeReferenceError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -279,7 +290,9 @@ class RecipeRouter:
         response.headers["Location"] = location
 
         # RFC 8288: Link header (HATEOAS)
-        response.headers["Link"] = f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        )
 
         # RFC 7240: Prefer header support
         prefer_header = request.headers.get("prefer", prefer or "")
@@ -287,20 +300,20 @@ class RecipeRouter:
             # Client wants full object
             return success_response(
                 RecipeSchema.model_validate(await self._service.hydrate_recipe(result)),
-                metadata = ResponseMetadata(duration_ms = int(duration_ms)),
+                metadata=ResponseMetadata(duration_ms=int(duration_ms)),
             )
 
         # Default: minimal response (UUID only)
         return success_response(
-            RecipeCreatedSchema(uuid = result.uuid),
+            RecipeCreatedSchema(uuid=result.uuid),
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
     async def get_recipe(
         self,
         uuid: StdUUID,
-            response: Response,
-            request: Request,
+        response: Response,
+        request: Request,
         duration_ms: Annotated[float, Depends(get_duration_ms)],
     ) -> ApiResponse[RecipeSchema]:
         """Get a recipe aggregate by its UUID.
@@ -316,7 +329,7 @@ class RecipeRouter:
         # First request
         curl -i /v1/recipes/01234...
         # Returns: ETag: "v1"
-        
+
         # Subsequent request (cache validation)
         curl -H 'If-None-Match: "v1"' /v1/recipes/01234...
         # Returns: 304 Not Modified (if unchanged)
@@ -332,21 +345,22 @@ class RecipeRouter:
 
         # RFC 8288: Link header (HATEOAS)
         base = f"{request.url.path.rstrip('/')}"
-        response.headers[
-            "Link"] = f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/recipes>; rel="collection"'
-        
+        response.headers["Link"] = (
+            f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/recipes>; rel="collection"'
+        )
+
         return success_response(
             RecipeSchema.model_validate(await self._service.hydrate_recipe(result)),
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
     async def update_recipe(
-            self,
-            uuid: StdUUID,
-            payload: RecipeUpdateSchema,
-            response: Response,
-            request: Request,
-            if_match: Annotated[str | None, Header()] = None,
+        self,
+        uuid: StdUUID,
+        payload: RecipeUpdateSchema,
+        response: Response,
+        request: Request,
+        if_match: Annotated[str | None, Header()] = None,
     ) -> None:
         """Replace an existing recipe aggregate (PUT semantics).
 
@@ -373,26 +387,28 @@ class RecipeRouter:
         """
         existing = await self._service.read(self._to_uuid6(uuid))
         if existing is None:
-            self._logger.warning("⚠️ Recipe not found via HTTP (PUT)", uuid = str(uuid))
-            raise HTTPException(status_code = 404, detail = "Recipe not found")
+            self._logger.warning("⚠️ Recipe not found via HTTP (PUT)", uuid=str(uuid))
+            raise HTTPException(status_code=404, detail="Recipe not found")
 
         # RFC 7232: If-Match validation (optimistic locking)
         if if_match:
-            expected_version = int(if_match.strip('"').lstrip('vV'))
+            expected_version = int(if_match.strip('"').lstrip("vV"))
             if existing.version != expected_version:
                 self._logger.warning(
                     "⚠️ Version mismatch (optimistic lock failure)",
-                    uuid = str(uuid),
-                    expected = expected_version,
-                    current = existing.version,
+                    uuid=str(uuid),
+                    expected=expected_version,
+                    current=existing.version,
                 )
                 raise HTTPException(
-                    status_code = 412,
-                    detail = f"Version mismatch: expected v{expected_version}, current v{existing.version}",
+                    status_code=412,
+                    detail=f"Version mismatch: expected v{expected_version}, current v{existing.version}",
                 )
 
         try:
-            updated = await self._service.update(recipe_update_payload_to_domain(existing, payload))
+            updated = await self._service.update(
+                recipe_update_payload_to_domain(existing, payload)
+            )
         except (RecipeComponentCycleError, RecipeReferenceError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -403,12 +419,12 @@ class RecipeRouter:
         response.headers["ETag"] = f'"{updated.version}"'
 
     async def patch_recipe(
-            self,
-            uuid: StdUUID,
-            payload: RecipePatchSchema,
-            response: Response,
-            request: Request,
-            if_match: Annotated[str | None, Header()] = None,
+        self,
+        uuid: StdUUID,
+        payload: RecipePatchSchema,
+        response: Response,
+        request: Request,
+        if_match: Annotated[str | None, Header()] = None,
     ) -> None:
         """Partially update a recipe aggregate (PATCH semantics).
 
@@ -423,26 +439,28 @@ class RecipeRouter:
         """
         existing = await self._service.read(self._to_uuid6(uuid))
         if existing is None:
-            self._logger.warning("⚠️ Recipe not found via HTTP (PATCH)", uuid = str(uuid))
+            self._logger.warning("⚠️ Recipe not found via HTTP (PATCH)", uuid=str(uuid))
             raise HTTPException(status_code=404, detail="Recipe not found")
 
         # RFC 7232: If-Match validation
         if if_match:
-            expected_version = int(if_match.strip('"').lstrip('vV'))
+            expected_version = int(if_match.strip('"').lstrip("vV"))
             if existing.version != expected_version:
                 self._logger.warning(
                     "⚠️ Version mismatch (optimistic lock failure)",
-                    uuid = str(uuid),
-                    expected = expected_version,
-                    current = existing.version,
+                    uuid=str(uuid),
+                    expected=expected_version,
+                    current=existing.version,
                 )
                 raise HTTPException(
-                    status_code = 412,
-                    detail = f"Version mismatch: expected v{expected_version}, current v{existing.version}",
+                    status_code=412,
+                    detail=f"Version mismatch: expected v{expected_version}, current v{existing.version}",
                 )
 
         try:
-            updated = await self._service.update(recipe_patch_payload_to_domain(existing, payload))
+            updated = await self._service.update(
+                recipe_patch_payload_to_domain(existing, payload)
+            )
         except (RecipeComponentCycleError, RecipeReferenceError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -474,17 +492,41 @@ class RecipeRouter:
         duration_ms: Annotated[float, Depends(get_duration_ms)],
         page: int = Query(1, ge=1, description="Page number (1-indexed)"),
         per_page: int = Query(20, ge=1, le=100, description="Items per page"),
-        name: str | None = Query(None, min_length=1, description="Filter by name (partial, case-insensitive)"),
-        ingredient_uuid: StdUUID | None = Query(None, description="Filter recipes using an ingredient UUID"),
-        equipment_uuid: StdUUID | None = Query(None, description="Filter recipes using an equipment UUID"),
-        tag_uuid: StdUUID | None = Query(None, description="Filter recipes using a tag UUID"),
-        difficulty: int | None = Query(None, ge=1, le=5, description="Filter by difficulty level"),
-        origin_country: str | None = Query(None, min_length=2, max_length=2, description="Filter by origin country code"),
-        price: int | None = Query(None, ge=1, le=5, description="Filter by price level"),
+        name: str | None = Query(
+            None, min_length=1, description="Filter by name (partial, case-insensitive)"
+        ),
+        ingredient_uuid: StdUUID | None = Query(
+            None, description="Filter recipes using an ingredient UUID"
+        ),
+        equipment_uuid: StdUUID | None = Query(
+            None, description="Filter recipes using an equipment UUID"
+        ),
+        tag_uuid: StdUUID | None = Query(
+            None, description="Filter recipes using a tag UUID"
+        ),
+        difficulty: int | None = Query(
+            None, ge=1, le=5, description="Filter by difficulty level"
+        ),
+        origin_country: str | None = Query(
+            None,
+            min_length=2,
+            max_length=2,
+            description="Filter by origin country code",
+        ),
+        price: int | None = Query(
+            None, ge=1, le=5, description="Filter by price level"
+        ),
         favorite: bool | None = Query(None, description="Filter favorite recipes"),
-        season_month: int | None = Query(None, ge=1, le=12, description="Filter by computed seasonal month"),
-        status: RecipeStatus | None = Query(None, description="Filter by lifecycle status"),
-        meal_planner_eligible: bool | None = Query(None, description="Return only active recipes selectable by the meal planner"),
+        season_month: int | None = Query(
+            None, ge=1, le=12, description="Filter by computed seasonal month"
+        ),
+        status: RecipeStatus | None = Query(
+            None, description="Filter by lifecycle status"
+        ),
+        meal_planner_eligible: bool | None = Query(
+            None,
+            description="Return only active recipes selectable by the meal planner",
+        ),
     ) -> PaginatedResponse[RecipeSchema]:
         """List all active (non-deleted) recipe aggregates.
 
@@ -500,11 +542,17 @@ class RecipeRouter:
         try:
             items, total = await self._service.find_page_filtered_hydrated(
                 name=name,
-                ingredient_uuid=self._to_uuid6(ingredient_uuid) if ingredient_uuid is not None else None,
-                equipment_uuid=self._to_uuid6(equipment_uuid) if equipment_uuid is not None else None,
+                ingredient_uuid=self._to_uuid6(ingredient_uuid)
+                if ingredient_uuid is not None
+                else None,
+                equipment_uuid=self._to_uuid6(equipment_uuid)
+                if equipment_uuid is not None
+                else None,
                 tag_uuid=self._to_uuid6(tag_uuid) if tag_uuid is not None else None,
                 difficulty=difficulty,
-                origin_country=origin_country.upper() if origin_country is not None else None,
+                origin_country=origin_country.upper()
+                if origin_country is not None
+                else None,
                 price=price,
                 favorite=favorite,
                 season_month=season_month,
@@ -530,10 +578,10 @@ class RecipeRouter:
     async def duplicate_recipe(
         self,
         uuid: StdUUID,
-            response: Response,
-            request: Request,
+        response: Response,
+        request: Request,
         duration_ms: Annotated[float, Depends(get_duration_ms)],
-            prefer: Annotated[str | None, Header()] = None,
+        prefer: Annotated[str | None, Header()] = None,
     ) -> ApiResponse[RecipeCreatedSchema] | ApiResponse[RecipeSchema]:
         """Duplicate a recipe aggregate, assigning it a new UUID.
 
@@ -552,18 +600,20 @@ class RecipeRouter:
         response.headers["Location"] = location
 
         # RFC 8288: Link header
-        response.headers["Link"] = f'<{location}>; rel="self", </v1/recipes>; rel="collection"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", </v1/recipes>; rel="collection"'
+        )
 
         # RFC 7240: Prefer header support
         prefer_header = request.headers.get("prefer", prefer or "")
         if "return=representation" in prefer_header.lower():
             return success_response(
                 RecipeSchema.model_validate(await self._service.hydrate_recipe(result)),
-                metadata = ResponseMetadata(duration_ms = int(duration_ms)),
+                metadata=ResponseMetadata(duration_ms=int(duration_ms)),
             )
 
         # Default: minimal response (UUID only)
         return success_response(
-            RecipeCreatedSchema(uuid = result.uuid),
+            RecipeCreatedSchema(uuid=result.uuid),
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )

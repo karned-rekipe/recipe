@@ -4,14 +4,22 @@ from adapters.input.fastapi.dependencies import inject_tenant_uri
 from adapters.input.schemas.ingredient_schema import UnitSchema
 from application.services.ingredient_service import IngredientService
 from arclith.adapters.input.fastapi.dependencies import get_duration_ms
-from arclith.adapters.input.schemas.response_wrapper import ApiResponse, ResponseMetadata, success_response
+from arclith.adapters.input.schemas.response_wrapper import (
+    ApiResponse,
+    ResponseMetadata,
+    success_response,
+)
 from fastapi import APIRouter, Depends
 
 
 class UnitRouter:
     def __init__(self, ingredient_service: IngredientService) -> None:
         self._ingredient_service = ingredient_service
-        self.router = APIRouter(prefix="/v1/units", tags=["units"], dependencies=[Depends(inject_tenant_uri)])
+        self.router = APIRouter(
+            prefix="/v1/units",
+            tags=["units"],
+            dependencies=[Depends(inject_tenant_uri)],
+        )
         self._register_routes()
 
     def _register_routes(self) -> None:
@@ -29,6 +37,9 @@ class UnitRouter:
         duration_ms: Annotated[float, Depends(get_duration_ms)],
     ) -> ApiResponse[list[UnitSchema]]:
         return success_response(
-            [UnitSchema.model_validate(item) for item in await self._ingredient_service.list_units()],
+            [
+                UnitSchema.model_validate(item)
+                for item in await self._ingredient_service.list_units()
+            ],
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )

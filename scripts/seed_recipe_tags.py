@@ -57,12 +57,12 @@ def normalized_name(value: str) -> str:
 
 
 class RecipeTagSeeder:
-    def __init__(self, base_url: str, tenant_uri: str, token: str | None = None) -> None:
+    def __init__(self, base_url: str, tenant_id: str, token: str | None = None) -> None:
         self._base_url = base_url.rstrip("/") + "/"
         self._headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "X-Tenant-URI": tenant_uri,
+            "X-Rekipe-Tenant-Id": tenant_id,
         }
         if token:
             self._headers["Authorization"] = f"Bearer {token}"
@@ -129,13 +129,17 @@ def seed_tags(seeder: RecipeTagSeeder, *, apply: bool) -> tuple[list[str], list[
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True, help="Recipe API base URL, e.g. http://127.0.0.1:8301/")
-    parser.add_argument("--tenant-uri", required=True, help="Tenant URI sent through X-Tenant-URI")
+    parser.add_argument(
+        "--tenant-id",
+        required=True,
+        help="Tenant UUID sent through X-Rekipe-Tenant-Id",
+    )
     parser.add_argument("--apply", action="store_true", help="Create missing tags; otherwise only print the plan")
     args = parser.parse_args()
 
     seeder = RecipeTagSeeder(
         args.base_url,
-        args.tenant_uri,
+        args.tenant_id,
         token=os.getenv("REKIPE_TAG_SEED_BEARER_TOKEN"),
     )
     kept, missing_or_created = seed_tags(seeder, apply=args.apply)
