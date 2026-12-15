@@ -6,7 +6,13 @@ from uuid6 import UUID
 
 from adapters.input.fastapi.dependencies import inject_tenant_uri, require_auth
 from adapters.input.schemas.recipe_schema import RecipeSchema
-from adapters.input.schemas.tag_schema import TagCreatedSchema, TagCreateSchema, TagPatchSchema, TagSchema, TagUpdateSchema
+from adapters.input.schemas.tag_schema import (
+    TagCreatedSchema,
+    TagCreateSchema,
+    TagPatchSchema,
+    TagSchema,
+    TagUpdateSchema,
+)
 from application.services.recipe_service import RecipeService
 from application.services.tag_service import TagService
 from arclith.adapters.input.fastapi.dependencies import get_duration_ms
@@ -22,19 +28,48 @@ from domain.models.tag import Tag
 
 
 class TagRouter:
-    def __init__(self, service: TagService, logger: Logger, recipe_service: RecipeService | None = None) -> None:
+    def __init__(
+        self,
+        service: TagService,
+        logger: Logger,
+        recipe_service: RecipeService | None = None,
+    ) -> None:
         self._service = service
         self._logger = logger
         self._recipe_service = recipe_service
-        self.router = APIRouter(prefix="/v1/tags", tags=["tags"], dependencies=[Depends(inject_tenant_uri)])
+        self.router = APIRouter(
+            prefix="/v1/tags", tags=["tags"], dependencies=[Depends(inject_tenant_uri)]
+        )
         self._register_routes()
 
     def _register_routes(self) -> None:
-        self.router.add_api_route(methods=["POST"], path="/", endpoint=self.create_tag, response_model=None, status_code=201)
-        self.router.add_api_route(methods=["GET"], path="/", endpoint=self.list_tags, response_model=PaginatedResponse[TagSchema], status_code=200)
-        self.router.add_api_route(methods=["GET"], path="/{uuid}", endpoint=self.get_tag, response_model=ApiResponse[TagSchema], status_code=200)
-        self.router.add_api_route(methods=["PUT"], path="/{uuid}", endpoint=self.update_tag, status_code=204)
-        self.router.add_api_route(methods=["PATCH"], path="/{uuid}", endpoint=self.patch_tag, status_code=204)
+        self.router.add_api_route(
+            methods=["POST"],
+            path="/",
+            endpoint=self.create_tag,
+            response_model=None,
+            status_code=201,
+        )
+        self.router.add_api_route(
+            methods=["GET"],
+            path="/",
+            endpoint=self.list_tags,
+            response_model=PaginatedResponse[TagSchema],
+            status_code=200,
+        )
+        self.router.add_api_route(
+            methods=["GET"],
+            path="/{uuid}",
+            endpoint=self.get_tag,
+            response_model=ApiResponse[TagSchema],
+            status_code=200,
+        )
+        self.router.add_api_route(
+            methods=["PUT"], path="/{uuid}", endpoint=self.update_tag, status_code=204
+        )
+        self.router.add_api_route(
+            methods=["PATCH"], path="/{uuid}", endpoint=self.patch_tag, status_code=204
+        )
         self.router.add_api_route(
             methods=["DELETE"],
             path="/{uuid}",
@@ -43,7 +78,13 @@ class TagRouter:
             responses={409: {"description": "Tag is used by at least one recipe"}},
             dependencies=[Depends(require_auth)],
         )
-        self.router.add_api_route(methods=["GET"], path="/{uuid}/recipes", endpoint=self.list_recipes_for_tag, response_model=PaginatedResponse[RecipeSchema], status_code=200)
+        self.router.add_api_route(
+            methods=["GET"],
+            path="/{uuid}/recipes",
+            endpoint=self.list_recipes_for_tag,
+            response_model=PaginatedResponse[RecipeSchema],
+            status_code=200,
+        )
 
     @staticmethod
     def _to_uuid6(uuid: StdUUID) -> UUID:
@@ -57,28 +98,54 @@ class TagRouter:
         duration_ms: Annotated[float, Depends(get_duration_ms)],
         prefer: Annotated[str | None, Header()] = None,
     ) -> ApiResponse[TagCreatedSchema] | ApiResponse[TagSchema]:
-        result = await self._service.create(Tag(**payload.model_dump(exclude_none=True)))
+        result = await self._service.create(
+            Tag(**payload.model_dump(exclude_none=True))
+        )
         location = f"{request.url.path.rstrip('/')}/{result.uuid}"
         response.headers["Location"] = location
         if prefer and "return=representation" in prefer.lower():
-            return success_response(TagSchema.model_validate(result), metadata=ResponseMetadata(duration_ms=int(duration_ms)))
-        return success_response(TagCreatedSchema(uuid=result.uuid), metadata=ResponseMetadata(duration_ms=int(duration_ms)))
+            return success_response(
+                TagSchema.model_validate(result),
+                metadata=ResponseMetadata(duration_ms=int(duration_ms)),
+            )
+        return success_response(
+            TagCreatedSchema(uuid=result.uuid),
+            metadata=ResponseMetadata(duration_ms=int(duration_ms)),
+        )
 
-    async def get_tag(self, uuid: StdUUID, response: Response, duration_ms: Annotated[float, Depends(get_duration_ms)]) -> ApiResponse[TagSchema]:
+    async def get_tag(
+        self,
+        uuid: StdUUID,
+        response: Response,
+        duration_ms: Annotated[float, Depends(get_duration_ms)],
+    ) -> ApiResponse[TagSchema]:
         result = await self._service.read(self._to_uuid6(uuid))
         if result is None:
             raise HTTPException(status_code=404, detail="Tag not found")
         response.headers["ETag"] = f'"{result.version}"'
-        return success_response(TagSchema.model_validate(result), metadata=ResponseMetadata(duration_ms=int(duration_ms)))
+        return success_response(
+            TagSchema.model_validate(result),
+            metadata=ResponseMetadata(duration_ms=int(duration_ms)),
+        )
 
-    async def update_tag(self, uuid: StdUUID, payload: TagUpdateSchema, response: Response) -> None:
+    async def update_tag(
+        self, uuid: StdUUID, payload: TagUpdateSchema, response: Response
+    ) -> None:
         existing = await self._service.read(self._to_uuid6(uuid))
         if existing is None:
             raise HTTPException(status_code=404, detail="Tag not found")
-        updated = await self._service.update(Tag(uuid=existing.uuid, version=existing.version, **payload.model_dump(exclude_none=True)))
+        updated = await self._service.update(
+            Tag(
+                uuid=existing.uuid,
+                version=existing.version,
+                **payload.model_dump(exclude_none=True),
+            )
+        )
         response.headers["ETag"] = f'"{updated.version}"'
 
-    async def patch_tag(self, uuid: StdUUID, payload: TagPatchSchema, response: Response) -> None:
+    async def patch_tag(
+        self, uuid: StdUUID, payload: TagPatchSchema, response: Response
+    ) -> None:
         existing = await self._service.read(self._to_uuid6(uuid))
         if existing is None:
             raise HTTPException(status_code=404, detail="Tag not found")
@@ -90,8 +157,12 @@ class TagRouter:
 
     async def delete_tag(self, uuid: StdUUID) -> None:
         tag_uuid = self._to_uuid6(uuid)
-        if self._recipe_service is not None and await self._recipe_service.is_tag_used(tag_uuid):
-            raise HTTPException(status_code=409, detail="Tag is used by at least one recipe")
+        if self._recipe_service is not None and await self._recipe_service.is_tag_used(
+            tag_uuid
+        ):
+            raise HTTPException(
+                status_code=409, detail="Tag is used by at least one recipe"
+            )
         await self._service.delete(tag_uuid)
 
     async def list_tags(
@@ -103,7 +174,9 @@ class TagRouter:
         name: str | None = Query(None, min_length=1),
     ) -> PaginatedResponse[TagSchema]:
         offset = (page - 1) * per_page
-        items, total = await self._service.find_page_filtered(name=name, offset=offset, limit=per_page)
+        items, total = await self._service.find_page_filtered(
+            name=name, offset=offset, limit=per_page
+        )
         response.headers["X-Total-Count"] = str(total)
         return paginated_response(
             data=[TagSchema.model_validate(item) for item in items],
@@ -124,9 +197,13 @@ class TagRouter:
         if await self._service.read(self._to_uuid6(uuid)) is None:
             raise HTTPException(status_code=404, detail="Tag not found")
         if self._recipe_service is None:
-            raise HTTPException(status_code=503, detail="Recipe service is not available")
+            raise HTTPException(
+                status_code=503, detail="Recipe service is not available"
+            )
         offset = (page - 1) * per_page
-        items, total = await self._recipe_service.find_page_filtered_hydrated(tag_uuid=self._to_uuid6(uuid), offset=offset, limit=per_page)
+        items, total = await self._recipe_service.find_page_filtered_hydrated(
+            tag_uuid=self._to_uuid6(uuid), offset=offset, limit=per_page
+        )
         response.headers["X-Total-Count"] = str(total)
         return paginated_response(
             data=[RecipeSchema.model_validate(item) for item in items],

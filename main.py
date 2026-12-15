@@ -7,6 +7,7 @@
 
 ProbeServer always starts on :9000 (probe.enabled=true in config.yaml).
 """
+
 from __future__ import annotations
 
 import os
@@ -19,6 +20,11 @@ import adapters.input.fastmcp.register as tools_module
 import adapters.input.fastmcp.resources as resources_module
 from adapters.input.fastmcp.authorization import build_mcp_auth_provider
 from adapters.input.fastapi.register import register_routers
+from adapters.input.fastapi.security import (
+    api_documentation_kwargs,
+    validate_security_mode,
+)
+from adapters.input.fastapi.surface_policy import validate_surface_policy
 from arclith import Arclith
 from infrastructure.logging_setup import setup_logging
 from infrastructure.process_supervisor import run_isolated_transports
@@ -43,19 +49,24 @@ _VALID_MODES = {"api", "mcp_http", "mcp_sse", "all"}
 MODE = os.getenv("MODE", "all")
 
 if MODE not in _VALID_MODES:
-    _logger.error(f"MODE invalide: {MODE!r} — valeurs acceptées: {sorted(_VALID_MODES)}")
+    _logger.error(
+        f"MODE invalide: {MODE!r} — valeurs acceptées: {sorted(_VALID_MODES)}"
+    )
     sys.exit(1)
 
 arclith = Arclith(_CONFIG)
+validate_security_mode()
 if os.getenv("REKIPE_DISABLE_PROBES", "").lower() in {"1", "true", "yes"}:
     arclith.config.probe.enabled = False
 
 # ── FastAPI app exposed at module level for PyCharm / uvicorn ─────────────────
-app = arclith.fastapi()
+app = arclith.fastapi(**api_documentation_kwargs(arclith.config.api.host))
 register_routers(app, arclith)
+validate_surface_policy(app)
 
 
 # ── runner factories ──────────────────────────────────────────────────────────
+
 
 def _make_api_runner():
     def _run() -> None:
@@ -76,9 +87,11 @@ def _make_mcp_runner(transport: str):
 
     match transport:
         case "mcp_http":
+
             def _run() -> None:
                 arclith.run_mcp_http(mcp)
         case "mcp_sse":
+
             def _run() -> None:
                 arclith.run_mcp_sse(mcp)
         case _:
@@ -99,7 +112,8 @@ if __name__ == "__main__":
         case "mcp_http" | "mcp_sse":
             arclith.run_with_probes(_make_mcp_runner(MODE), transports=[MODE])
 
-
         case "all":
-            _logger.info("🧩 MODE=all — isolated API :8000 + MCP HTTP :8001 + probes :9000")
+            _logger.info(
+                "🧩 MODE=all — isolated API :8000 + MCP HTTP :8001 + probes :9000"
+            )
             sys.exit(run_isolated_transports(Path(__file__)))

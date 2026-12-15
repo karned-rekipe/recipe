@@ -3,17 +3,33 @@ from unittest.mock import AsyncMock, patch
 
 import fastmcp
 import pytest
-from adapters.input.fastmcp.tools import EquipmentMCP, IngredientGroupMCP, IngredientMCP, IngredientRayonMCP, TagMCP
-from adapters.output.memory.repositories.equipment_repository import InMemoryEquipmentRepository
+from adapters.input.fastmcp.tools import (
+    EquipmentMCP,
+    IngredientGroupMCP,
+    IngredientMCP,
+    IngredientRayonMCP,
+    TagMCP,
+)
+from adapters.output.memory.repositories.equipment_repository import (
+    InMemoryEquipmentRepository,
+)
 from adapters.output.memory.repositories.ingredient_enrichment_suggestion_repository import (
     InMemoryIngredientEnrichmentSuggestionRepository,
 )
-from adapters.output.memory.repositories.ingredient_group_repository import InMemoryIngredientGroupRepository
-from adapters.output.memory.repositories.ingredient_rayon_repository import InMemoryIngredientRayonRepository
-from adapters.output.memory.repositories.ingredient_repository import InMemoryIngredientRepository
+from adapters.output.memory.repositories.ingredient_group_repository import (
+    InMemoryIngredientGroupRepository,
+)
+from adapters.output.memory.repositories.ingredient_rayon_repository import (
+    InMemoryIngredientRayonRepository,
+)
+from adapters.output.memory.repositories.ingredient_repository import (
+    InMemoryIngredientRepository,
+)
 from adapters.output.memory.repositories.tag_repository import InMemoryTagRepository
 from application.services.equipment_service import EquipmentService
-from application.services.ingredient_enrichment_suggestion_service import IngredientEnrichmentSuggestionService
+from application.services.ingredient_enrichment_suggestion_service import (
+    IngredientEnrichmentSuggestionService,
+)
 from application.services.ingredient_group_service import IngredientGroupService
 from application.services.ingredient_rayon_service import IngredientRayonService
 from application.services.ingredient_service import IngredientService
@@ -23,7 +39,9 @@ from domain.models.ingredient import Ingredient
 from domain.models.ingredient_ai_enrichment import IngredientAIEnrichment
 from domain.models.ingredient_image_generation import IngredientImageGeneration
 from domain.models.ingredient_rayon import IngredientRayon
-from domain.ports.output.ingredient_image_generation_agent import IngredientImageGenerationAgent
+from domain.ports.output.ingredient_image_generation_agent import (
+    IngredientImageGenerationAgent,
+)
 from domain.ports.output.image_generator import ImageGenerator
 
 
@@ -55,16 +73,18 @@ def mcp_app() -> fastmcp.FastMCP:
 @pytest.fixture
 def image_generator():
     generator = AsyncMock(spec=ImageGenerator)
-    generator.generate.return_value = GeneratedImage.model_validate({
-        "image": {
-            "bucket": "equipment",
-            "key": "equipment/four/main/image.png",
-            "url": "/api/media/v1/buckets/equipment/objects/equipment/four/main/image.png",
-            "content_type": "image/png",
-            "size_bytes": 42,
-        },
-        "provider": "test",
-    })
+    generator.generate.return_value = GeneratedImage.model_validate(
+        {
+            "image": {
+                "bucket": "equipment",
+                "key": "equipment/four/main/image.png",
+                "url": "/api/media/v1/buckets/equipment/objects/equipment/four/main/image.png",
+                "content_type": "image/png",
+                "size_bytes": 42,
+            },
+            "provider": "test",
+        }
+    )
     return generator
 
 
@@ -102,13 +122,26 @@ def ingredient_image_agent():
 
 
 @pytest.fixture
-async def client(logger, mcp_app: fastmcp.FastMCP, image_generator, ingredient_image_agent):
+async def client(
+    logger, mcp_app: fastmcp.FastMCP, image_generator, ingredient_image_agent
+):
     recipe_service = FakeRecipeService()
     with (
-        patch("adapters.input.fastmcp.tools.equipment_tools.inject_tenant_uri", new=AsyncMock()),
-        patch("adapters.input.fastmcp.tools.tag_tools.inject_tenant_uri", new=AsyncMock()),
-        patch("adapters.input.fastmcp.tools.ingredient_setting_tools.inject_tenant_uri", new=AsyncMock()),
-        patch("adapters.input.fastmcp.tools.ingredient_tools.inject_tenant_uri", new=AsyncMock()),
+        patch(
+            "adapters.input.fastmcp.tools.equipment_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
+        patch(
+            "adapters.input.fastmcp.tools.tag_tools.inject_tenant_uri", new=AsyncMock()
+        ),
+        patch(
+            "adapters.input.fastmcp.tools.ingredient_setting_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
+        patch(
+            "adapters.input.fastmcp.tools.ingredient_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
     ):
         EquipmentMCP(
             EquipmentService(
@@ -120,7 +153,9 @@ async def client(logger, mcp_app: fastmcp.FastMCP, image_generator, ingredient_i
             mcp_app,
             recipe_service,
         )
-        TagMCP(TagService(InMemoryTagRepository(), logger), logger, mcp_app, recipe_service)
+        TagMCP(
+            TagService(InMemoryTagRepository(), logger), logger, mcp_app, recipe_service
+        )
         ingredient_repository = InMemoryIngredientRepository()
         ingredient_service = IngredientService(
             ingredient_repository,
@@ -165,40 +200,61 @@ async def assignment_mcp(logger):
         rayon_repository=rayon_repository,
     )
     rayon = await rayon_service.create(IngredientRayon(name="Epicerie fine"))
-    enriched = await ingredient_service.create(Ingredient.model_validate({
-        "name": "Poivre noir",
-        "main_supplier_uuid": "01951234-5678-7abc-def0-000000000401",
-        "secondary_supplier_uuids": ["01951234-5678-7abc-def0-000000000402"],
-        "media_profile": {
-            "main_image_uri": "https://media.test/poivre.png",
-            "image_status": "uploaded",
-            "source": "manual",
-            "validated": True,
-        },
-        "seasonality_profile": {"availability_type": "year_round", "validated": True},
-        "nutrition_profile": {"kcal_per_100g": 251, "nutri_score": "B", "validated": True},
-        "allergen_profile": {
-            "allergens": [{"code": "mustard", "presence": "may_contain"}],
-            "validated": True,
-        },
-        "unit_profile": {"reference_unit": "g", "allowed_units": ["g", "cac"]},
-        "package_profiles": [{
-            "label": "Pot 50 g",
-            "package_unit": "custom",
-            "net_quantity": 50,
-            "net_unit": "g",
-        }],
-        "substitution_profile": {
-            "default_policy": "substitutable",
-            "substitute_ingredient_uuids": ["01951234-5678-7abc-def0-000000000403"],
-        },
-        "enrichment_profile": {"completeness_score": 95, "status": "validated"},
-    }))
+    enriched = await ingredient_service.create(
+        Ingredient.model_validate(
+            {
+                "name": "Poivre noir",
+                "main_supplier_uuid": "01951234-5678-7abc-def0-000000000401",
+                "secondary_supplier_uuids": ["01951234-5678-7abc-def0-000000000402"],
+                "media_profile": {
+                    "main_image_uri": "https://media.test/poivre.png",
+                    "image_status": "uploaded",
+                    "source": "manual",
+                    "validated": True,
+                },
+                "seasonality_profile": {
+                    "availability_type": "year_round",
+                    "validated": True,
+                },
+                "nutrition_profile": {
+                    "kcal_per_100g": 251,
+                    "nutri_score": "B",
+                    "validated": True,
+                },
+                "allergen_profile": {
+                    "allergens": [{"code": "mustard", "presence": "may_contain"}],
+                    "validated": True,
+                },
+                "unit_profile": {"reference_unit": "g", "allowed_units": ["g", "cac"]},
+                "package_profiles": [
+                    {
+                        "label": "Pot 50 g",
+                        "package_unit": "custom",
+                        "net_quantity": 50,
+                        "net_unit": "g",
+                    }
+                ],
+                "substitution_profile": {
+                    "default_policy": "substitutable",
+                    "substitute_ingredient_uuids": [
+                        "01951234-5678-7abc-def0-000000000403"
+                    ],
+                },
+                "enrichment_profile": {"completeness_score": 95, "status": "validated"},
+            }
+        )
+    )
     second = await ingredient_service.create(Ingredient(name="Cumin"))
 
     with (
-        patch("adapters.input.fastmcp.tools.ingredient_setting_tools.inject_tenant_uri", new=AsyncMock()),
-        patch("adapters.input.fastmcp.tools.ingredient_tools.inject_tenant_uri", new=AsyncMock()),
+        patch(
+            "adapters.input.fastmcp.tools.ingredient_setting_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
+        patch(
+            "adapters.input.fastmcp.tools.ingredient_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
     ):
         IngredientMCP(
             ingredient_service,
@@ -218,17 +274,27 @@ def _data(result) -> dict | list | None:
 
 
 async def test_equipment_mcp_crud_and_duplicates(client) -> None:
-    created = _data(await client.call_tool("create_equipment", {"name": "Four", "description": "Chaleur tournante"}))
+    created = _data(
+        await client.call_tool(
+            "create_equipment", {"name": "Four", "description": "Chaleur tournante"}
+        )
+    )
     duplicate = _data(await client.call_tool("create_equipment", {"name": "four"}))
 
     fetched = _data(await client.call_tool("get_equipment", {"uuid": created["uuid"]}))
     listed = _data(await client.call_tool("list_equipment", {"name": "four"}))
-    duplicated = _data(await client.call_tool("duplicate_equipment", {"uuid": created["uuid"]}))
+    duplicated = _data(
+        await client.call_tool("duplicate_equipment", {"uuid": created["uuid"]})
+    )
     duplicate_groups = _data(await client.call_tool("list_equipment_duplicates", {}))
 
-    await client.call_tool("update_equipment", {"uuid": created["uuid"], "name": "Four vapeur"})
+    await client.call_tool(
+        "update_equipment", {"uuid": created["uuid"], "name": "Four vapeur"}
+    )
     updated = _data(await client.call_tool("get_equipment", {"uuid": created["uuid"]}))
-    recipes = _data(await client.call_tool("list_recipes_for_equipment", {"uuid": created["uuid"]}))
+    recipes = _data(
+        await client.call_tool("list_recipes_for_equipment", {"uuid": created["uuid"]})
+    )
     merge_result = _data(
         await client.call_tool(
             "merge_equipment_duplicates",
@@ -245,7 +311,9 @@ async def test_equipment_mcp_crud_and_duplicates(client) -> None:
     assert merge_result["deleted_count"] == 1
 
 
-async def test_equipment_mcp_generates_and_attaches_image(client, image_generator) -> None:
+async def test_equipment_mcp_generates_and_attaches_image(
+    client, image_generator
+) -> None:
     created = _data(await client.call_tool("create_equipment", {"name": "Fouet"}))
 
     result = _data(
@@ -263,11 +331,17 @@ async def test_equipment_mcp_generates_and_attaches_image(client, image_generato
 
 
 async def test_tag_mcp_crud(client) -> None:
-    created = _data(await client.call_tool("create_tag", {"name": "Express", "category": "other", "color": "#333333"}))
+    created = _data(
+        await client.call_tool(
+            "create_tag", {"name": "Express", "category": "other", "color": "#333333"}
+        )
+    )
 
     fetched = _data(await client.call_tool("get_tag", {"uuid": created["uuid"]}))
     listed = _data(await client.call_tool("list_tags", {"name": "press"}))
-    recipes = _data(await client.call_tool("list_recipes_for_tag", {"uuid": created["uuid"]}))
+    recipes = _data(
+        await client.call_tool("list_recipes_for_tag", {"uuid": created["uuid"]})
+    )
     await client.call_tool("delete_tag", {"uuid": created["uuid"]})
     missing = _data(await client.call_tool("get_tag", {"uuid": created["uuid"]}))
 
@@ -278,7 +352,9 @@ async def test_tag_mcp_crud(client) -> None:
 
 
 async def test_ingredient_group_and_rayon_mcp_crud(client) -> None:
-    group = _data(await client.call_tool("create_ingredient_group", {"name": "Legumes"}))
+    group = _data(
+        await client.call_tool("create_ingredient_group", {"name": "Legumes"})
+    )
     rayon = _data(await client.call_tool("create_ingredient_rayon", {"name": "Frais"}))
 
     groups = _data(await client.call_tool("list_ingredient_groups", {"name": "leg"}))
@@ -294,10 +370,17 @@ async def test_ingredient_mcp_v5_tools(client) -> None:
     created = _data(
         await client.call_tool(
             "create_ingredient",
-            {"name": "Tomate", "unit": "g", "quantity": 100, "season_months": {"7": 3, "8": 3}},
+            {
+                "name": "Tomate",
+                "unit": "g",
+                "quantity": 100,
+                "season_months": {"7": 3, "8": 3},
+            },
         )
     )
-    duplicate = _data(await client.call_tool("create_ingredient", {"name": "tomate", "unit": "g"}))
+    duplicate = _data(
+        await client.call_tool("create_ingredient", {"name": "tomate", "unit": "g"})
+    )
 
     fetched = _data(await client.call_tool("get_ingredient", {"uuid": created["uuid"]}))
     listed = _data(await client.call_tool("list_ingredients", {"name": "tom"}))
@@ -305,11 +388,20 @@ async def test_ingredient_mcp_v5_tools(client) -> None:
     converted = _data(
         await client.call_tool(
             "convert_ingredient_unit",
-            {"ingredient_uuid": created["uuid"], "quantity": 1.5, "from_unit": "kg", "to_unit": "g"},
+            {
+                "ingredient_uuid": created["uuid"],
+                "quantity": 1.5,
+                "from_unit": "kg",
+                "to_unit": "g",
+            },
         )
     )
-    cloned = _data(await client.call_tool("duplicate_ingredient", {"uuid": created["uuid"]}))
-    recipes = _data(await client.call_tool("list_recipes_for_ingredient", {"uuid": created["uuid"]}))
+    cloned = _data(
+        await client.call_tool("duplicate_ingredient", {"uuid": created["uuid"]})
+    )
+    recipes = _data(
+        await client.call_tool("list_recipes_for_ingredient", {"uuid": created["uuid"]})
+    )
     duplicate_groups = _data(await client.call_tool("list_ingredient_duplicates", {}))
     merge_result = _data(
         await client.call_tool(
@@ -330,11 +422,20 @@ async def test_ingredient_mcp_v5_tools(client) -> None:
             },
         )
     )
-    suggestions = _data(await client.call_tool("list_ingredient_enrichment_suggestions", {"ingredient_uuid": created["uuid"]}))
+    suggestions = _data(
+        await client.call_tool(
+            "list_ingredient_enrichment_suggestions",
+            {"ingredient_uuid": created["uuid"]},
+        )
+    )
     applied = _data(
         await client.call_tool(
             "apply_ingredient_enrichment_suggestion",
-            {"ingredient_uuid": created["uuid"], "suggestion_uuid": suggestion["uuid"], "fields": ["media_profile"]},
+            {
+                "ingredient_uuid": created["uuid"],
+                "suggestion_uuid": suggestion["uuid"],
+                "fields": ["media_profile"],
+            },
         )
     )
     rejected_suggestion = _data(
@@ -372,18 +473,22 @@ async def test_ingredient_mcp_v5_tools(client) -> None:
     assert rejected["status"] == "rejected"
 
 
-async def test_ingredient_assignment_patch_is_scoped_hydrated_and_preserves_v5(assignment_mcp) -> None:
+async def test_ingredient_assignment_patch_is_scoped_hydrated_and_preserves_v5(
+    assignment_mcp,
+) -> None:
     client, service, ingredient, _, rayon, mcp = assignment_mcp
     before = ingredient.model_dump(mode="json")
 
-    result = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignment",
-        {
-            "ingredient_uuid": str(ingredient.uuid),
-            "patch": {"rayon_uuid": str(rayon.uuid)},
-            "expected_version": 1,
-        },
-    ))
+    result = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignment",
+            {
+                "ingredient_uuid": str(ingredient.uuid),
+                "patch": {"rayon_uuid": str(rayon.uuid)},
+                "expected_version": 1,
+            },
+        )
+    )
     reread = await service.read(ingredient.uuid)
     tool = await mcp._local_provider.get_tool("patch_ingredient_catalog_assignment")
 
@@ -411,7 +516,9 @@ async def test_ingredient_assignment_patch_is_scoped_hydrated_and_preserves_v5(a
     ]
 
 
-async def test_ingredient_assignment_batch_dry_run_and_invalid_batch_do_not_write(assignment_mcp) -> None:
+async def test_ingredient_assignment_batch_dry_run_and_invalid_batch_do_not_write(
+    assignment_mcp,
+) -> None:
     client, service, ingredient, second, rayon, _ = assignment_mcp
     operations = [
         {
@@ -426,24 +533,28 @@ async def test_ingredient_assignment_batch_dry_run_and_invalid_batch_do_not_writ
         },
     ]
 
-    preview = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {"operations": operations, "dry_run": True},
-    ))
-    invalid = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {
-            "operations": [
-                operations[0],
-                {
-                    "ingredient_uuid": str(second.uuid),
-                    "patch": {"rayon_uuid": "01951234-5678-7abc-def0-000000000499"},
-                    "expected_version": 1,
-                },
-            ],
-            "dry_run": False,
-        },
-    ))
+    preview = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {"operations": operations, "dry_run": True},
+        )
+    )
+    invalid = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {
+                "operations": [
+                    operations[0],
+                    {
+                        "ingredient_uuid": str(second.uuid),
+                        "patch": {"rayon_uuid": "01951234-5678-7abc-def0-000000000499"},
+                        "expected_version": 1,
+                    },
+                ],
+                "dry_run": False,
+            },
+        )
+    )
 
     reread_first = await service.read(ingredient.uuid)
     reread_second = await service.read(second.uuid)
@@ -464,7 +575,9 @@ async def test_ingredient_assignment_batch_can_resume_only_failed_items(
     original_patch = service.patch_catalog_assignment
     concurrent_change_injected = False
 
-    async def patch_with_concurrent_change(ingredient_uuid, command, expected_version=None):
+    async def patch_with_concurrent_change(
+        ingredient_uuid, command, expected_version=None
+    ):
         nonlocal concurrent_change_injected
         if ingredient_uuid == second.uuid and not concurrent_change_injected:
             current = await service.read(second.uuid)
@@ -473,38 +586,50 @@ async def test_ingredient_assignment_batch_can_resume_only_failed_items(
             concurrent_change_injected = True
         return await original_patch(ingredient_uuid, command, expected_version)
 
-    monkeypatch.setattr(service, "patch_catalog_assignment", patch_with_concurrent_change)
-    partial = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {
-            "operations": [
-                {
-                    "ingredient_uuid": str(ingredient.uuid),
-                    "patch": {"rayon_uuid": str(rayon.uuid)},
-                    "expected_version": 1,
-                },
-                {
-                    "ingredient_uuid": str(second.uuid),
-                    "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000421"},
-                    "expected_version": 1,
-                },
-            ],
-            "dry_run": False,
-        },
-    ))
+    monkeypatch.setattr(
+        service, "patch_catalog_assignment", patch_with_concurrent_change
+    )
+    partial = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {
+                "operations": [
+                    {
+                        "ingredient_uuid": str(ingredient.uuid),
+                        "patch": {"rayon_uuid": str(rayon.uuid)},
+                        "expected_version": 1,
+                    },
+                    {
+                        "ingredient_uuid": str(second.uuid),
+                        "patch": {
+                            "main_supplier_uuid": "01951234-5678-7abc-def0-000000000421"
+                        },
+                        "expected_version": 1,
+                    },
+                ],
+                "dry_run": False,
+            },
+        )
+    )
 
     monkeypatch.setattr(service, "patch_catalog_assignment", original_patch)
-    retry = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {
-            "operations": [{
-                "ingredient_uuid": str(second.uuid),
-                "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000421"},
-                "expected_version": 2,
-            }],
-            "dry_run": False,
-        },
-    ))
+    retry = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {
+                "operations": [
+                    {
+                        "ingredient_uuid": str(second.uuid),
+                        "patch": {
+                            "main_supplier_uuid": "01951234-5678-7abc-def0-000000000421"
+                        },
+                        "expected_version": 2,
+                    }
+                ],
+                "dry_run": False,
+            },
+        )
+    )
 
     reread_first = await service.read(ingredient.uuid)
     reread_second = await service.read(second.uuid)
@@ -525,35 +650,43 @@ async def test_ingredient_assignment_batch_reports_indeterminate_and_not_attempt
     third = await service.create(Ingredient(name="Curcuma"))
     original_patch = service.patch_catalog_assignment
 
-    async def patch_with_storage_failure(ingredient_uuid, command, expected_version=None):
+    async def patch_with_storage_failure(
+        ingredient_uuid, command, expected_version=None
+    ):
         if ingredient_uuid == second.uuid:
             raise RuntimeError("storage unavailable")
         return await original_patch(ingredient_uuid, command, expected_version)
 
     monkeypatch.setattr(service, "patch_catalog_assignment", patch_with_storage_failure)
-    result = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {
-            "operations": [
-                {
-                    "ingredient_uuid": str(ingredient.uuid),
-                    "patch": {"rayon_uuid": str(rayon.uuid)},
-                    "expected_version": 1,
-                },
-                {
-                    "ingredient_uuid": str(second.uuid),
-                    "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000431"},
-                    "expected_version": 1,
-                },
-                {
-                    "ingredient_uuid": str(third.uuid),
-                    "patch": {"main_supplier_uuid": "01951234-5678-7abc-def0-000000000432"},
-                    "expected_version": 1,
-                },
-            ],
-            "dry_run": False,
-        },
-    ))
+    result = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {
+                "operations": [
+                    {
+                        "ingredient_uuid": str(ingredient.uuid),
+                        "patch": {"rayon_uuid": str(rayon.uuid)},
+                        "expected_version": 1,
+                    },
+                    {
+                        "ingredient_uuid": str(second.uuid),
+                        "patch": {
+                            "main_supplier_uuid": "01951234-5678-7abc-def0-000000000431"
+                        },
+                        "expected_version": 1,
+                    },
+                    {
+                        "ingredient_uuid": str(third.uuid),
+                        "patch": {
+                            "main_supplier_uuid": "01951234-5678-7abc-def0-000000000432"
+                        },
+                        "expected_version": 1,
+                    },
+                ],
+                "dry_run": False,
+            },
+        )
+    )
 
     reread_first = await service.read(ingredient.uuid)
     reread_second = await service.read(second.uuid)
@@ -591,17 +724,21 @@ async def test_ingredient_assignment_batch_keeps_confirmed_write_when_hydration_
         return await original_hydrate(item, suggested_media_profile)
 
     monkeypatch.setattr(service, "hydrate_ingredient", hydrate_with_post_write_failure)
-    result = _data(await client.call_tool(
-        "patch_ingredient_catalog_assignments_batch",
-        {
-            "operations": [{
-                "ingredient_uuid": str(ingredient.uuid),
-                "patch": {"rayon_uuid": str(rayon.uuid)},
-                "expected_version": 1,
-            }],
-            "dry_run": False,
-        },
-    ))
+    result = _data(
+        await client.call_tool(
+            "patch_ingredient_catalog_assignments_batch",
+            {
+                "operations": [
+                    {
+                        "ingredient_uuid": str(ingredient.uuid),
+                        "patch": {"rayon_uuid": str(rayon.uuid)},
+                        "expected_version": 1,
+                    }
+                ],
+                "dry_run": False,
+            },
+        )
+    )
 
     reread = await service.read(ingredient.uuid)
     assert result["applied_count"] == 1

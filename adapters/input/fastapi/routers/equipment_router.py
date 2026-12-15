@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from uuid6 import UUID
 
 from adapters.input.fastapi.dependencies import inject_tenant_uri, require_auth
-from adapters.input.schemas.duplicate_schema import DuplicateGroupSchema, DuplicateMergeResultSchema, DuplicateMergeSchema
+from adapters.input.schemas.duplicate_schema import (
+    DuplicateGroupSchema,
+    DuplicateMergeResultSchema,
+    DuplicateMergeSchema,
+)
 from adapters.input.schemas.equipment_schema import (
     EquipmentCreatedSchema,
     EquipmentCreateSchema,
@@ -39,11 +43,20 @@ from domain.ports.output.image_generator import ImageGenerationRateLimitError
 
 
 class EquipmentRouter:
-    def __init__(self, service: EquipmentService, logger: Logger, recipe_service: RecipeService | None = None) -> None:
+    def __init__(
+        self,
+        service: EquipmentService,
+        logger: Logger,
+        recipe_service: RecipeService | None = None,
+    ) -> None:
         self._service = service
         self._logger = logger
         self._recipe_service = recipe_service
-        self.router = APIRouter(prefix="/v1/equipment", tags=["equipment"], dependencies=[Depends(inject_tenant_uri)])
+        self.router = APIRouter(
+            prefix="/v1/equipment",
+            tags=["equipment"],
+            dependencies=[Depends(inject_tenant_uri)],
+        )
         self._register_routes()
 
     def _register_routes(self) -> None:
@@ -54,7 +67,10 @@ class EquipmentRouter:
             summary="Create equipment",
             response_model=ApiResponse[EquipmentCreatedSchema],
             status_code=201,
-            responses={400: {"description": "Invalid payload"}, 422: {"description": "Validation failed"}},
+            responses={
+                400: {"description": "Invalid payload"},
+                422: {"description": "Validation failed"},
+            },
         )
         self.router.add_api_route(
             methods=["GET"],
@@ -115,7 +131,9 @@ class EquipmentRouter:
             status_code=204,
             responses={
                 404: {"description": "Equipment not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -127,7 +145,9 @@ class EquipmentRouter:
             status_code=204,
             responses={
                 404: {"description": "Equipment not found"},
-                412: {"description": "Precondition Failed (version mismatch via If-Match)"},
+                412: {
+                    "description": "Precondition Failed (version mismatch via If-Match)"
+                },
                 422: {"description": "Validation failed"},
             },
         )
@@ -175,11 +195,15 @@ class EquipmentRouter:
         prefer: Annotated[str | None, Header()] = None,
     ) -> ApiResponse[EquipmentCreatedSchema] | ApiResponse[EquipmentSchema]:
         """Create a new equipment item."""
-        result = await self._service.create(Equipment(name=payload.name, description=payload.description))
+        result = await self._service.create(
+            Equipment(name=payload.name, description=payload.description)
+        )
 
         location = f"{request.url.path.rstrip('/')}/{result.uuid}"
         response.headers["Location"] = location
-        response.headers["Link"] = f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", <{location}/duplicate>; rel="duplicate"'
+        )
 
         if prefer and "return=representation" in prefer.lower():
             return success_response(
@@ -207,7 +231,9 @@ class EquipmentRouter:
 
         response.headers["ETag"] = f'"{result.version}"'
         base = f"{request.url.path.rstrip('/')}"
-        response.headers["Link"] = f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/equipment>; rel="collection"'
+        response.headers["Link"] = (
+            f'<{base}>; rel="self", <{base}/duplicate>; rel="duplicate", </v1/equipment>; rel="collection"'
+        )
         return success_response(
             EquipmentSchema.model_validate(result, from_attributes=True),
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
@@ -248,7 +274,9 @@ class EquipmentRouter:
         )
         return success_response(
             EquipmentImageGenerationResponseSchema(
-                equipment=EquipmentSchema.model_validate(equipment, from_attributes=True),
+                equipment=EquipmentSchema.model_validate(
+                    equipment, from_attributes=True
+                ),
                 **generated.model_dump(),
             ),
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
@@ -268,12 +296,14 @@ class EquipmentRouter:
             raise HTTPException(status_code=404, detail="Equipment not found")
         self._raise_if_version_mismatch(existing, uuid, if_match)
 
-        updated = await self._service.update(Equipment(
-            uuid=self._to_uuid6(uuid),
-            name=payload.name,
-            description=payload.description,
-            main_image=existing.main_image,
-        ))
+        updated = await self._service.update(
+            Equipment(
+                uuid=self._to_uuid6(uuid),
+                name=payload.name,
+                description=payload.description,
+                main_image=existing.main_image,
+            )
+        )
         response.headers["Content-Location"] = f"/v1/equipment/{uuid}"
         response.headers["ETag"] = f'"{updated.version}"'
 
@@ -291,19 +321,28 @@ class EquipmentRouter:
             raise HTTPException(status_code=404, detail="Equipment not found")
         self._raise_if_version_mismatch(existing, uuid, if_match)
 
-        updated = await self._service.update(Equipment(
-            uuid=existing.uuid,
-            name=payload.name if payload.name is not None else existing.name,
-            description=payload.description if payload.description is not None else existing.description,
-            main_image=existing.main_image,
-        ))
+        updated = await self._service.update(
+            Equipment(
+                uuid=existing.uuid,
+                name=payload.name if payload.name is not None else existing.name,
+                description=payload.description
+                if payload.description is not None
+                else existing.description,
+                main_image=existing.main_image,
+            )
+        )
         response.headers["Content-Location"] = f"/v1/equipment/{uuid}"
         response.headers["ETag"] = f'"{updated.version}"'
 
     async def delete_equipment(self, uuid: StdUUID) -> None:
         """Soft-delete equipment if it is not used by a recipe."""
-        if self._recipe_service is not None and await self._recipe_service.is_equipment_used(self._to_uuid6(uuid)):
-            raise HTTPException(status_code=409, detail="Equipment is used by at least one recipe")
+        if (
+            self._recipe_service is not None
+            and await self._recipe_service.is_equipment_used(self._to_uuid6(uuid))
+        ):
+            raise HTTPException(
+                status_code=409, detail="Equipment is used by at least one recipe"
+            )
         await self._service.delete(self._to_uuid6(uuid))
 
     async def list_equipment(
@@ -312,14 +351,21 @@ class EquipmentRouter:
         duration_ms: Annotated[float, Depends(get_duration_ms)],
         page: int = Query(1, ge=1, description="Page number (1-indexed)"),
         per_page: int = Query(20, ge=1, le=100, description="Items per page"),
-        name: str | None = Query(None, min_length=1, description="Filter by name (partial, case-insensitive)"),
+        name: str | None = Query(
+            None, min_length=1, description="Filter by name (partial, case-insensitive)"
+        ),
     ) -> PaginatedResponse[EquipmentSchema]:
         """List active equipment."""
         offset = (page - 1) * per_page
-        items, total = await self._service.find_page_filtered(name=name, offset=offset, limit=per_page)
+        items, total = await self._service.find_page_filtered(
+            name=name, offset=offset, limit=per_page
+        )
         response.headers["X-Total-Count"] = str(total)
         return paginated_response(
-            data=[EquipmentSchema.model_validate(item, from_attributes=True) for item in items],
+            data=[
+                EquipmentSchema.model_validate(item, from_attributes=True)
+                for item in items
+            ],
             total=total,
             page=page,
             per_page=per_page,
@@ -332,7 +378,10 @@ class EquipmentRouter:
     ) -> ApiResponse[list[DuplicateGroupSchema]]:
         """List duplicate equipment groups detected by normalized name."""
         return success_response(
-            [DuplicateGroupSchema.model_validate(group) for group in await self._service.find_duplicate_groups()],
+            [
+                DuplicateGroupSchema.model_validate(group)
+                for group in await self._service.find_duplicate_groups()
+            ],
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
@@ -343,7 +392,9 @@ class EquipmentRouter:
     ) -> ApiResponse[DuplicateMergeResultSchema]:
         """Merge duplicate equipment into an explicit canonical target."""
         if self._recipe_service is None:
-            raise HTTPException(status_code=503, detail="Recipe service is not available")
+            raise HTTPException(
+                status_code=503, detail="Recipe service is not available"
+            )
         try:
             result = await self._service.merge_duplicates(
                 self._to_uuid6(payload.target_uuid),
@@ -370,7 +421,9 @@ class EquipmentRouter:
         result = await self._service.duplicate(self._to_uuid6(uuid))
         location = f"/v1/equipment/{result.uuid}"
         response.headers["Location"] = location
-        response.headers["Link"] = f'<{location}>; rel="self", </v1/equipment>; rel="collection"'
+        response.headers["Link"] = (
+            f'<{location}>; rel="self", </v1/equipment>; rel="collection"'
+        )
 
         if prefer and "return=representation" in prefer.lower():
             return success_response(
@@ -396,7 +449,9 @@ class EquipmentRouter:
         if equipment is None:
             raise HTTPException(status_code=404, detail="Equipment not found")
         if self._recipe_service is None:
-            raise HTTPException(status_code=503, detail="Recipe service is not available")
+            raise HTTPException(
+                status_code=503, detail="Recipe service is not available"
+            )
 
         offset = (page - 1) * per_page
         items, total = await self._recipe_service.find_page_filtered_hydrated(
@@ -413,7 +468,9 @@ class EquipmentRouter:
             metadata=ResponseMetadata(duration_ms=int(duration_ms)),
         )
 
-    def _raise_if_version_mismatch(self, existing: Equipment, uuid: StdUUID, if_match: str | None) -> None:
+    def _raise_if_version_mismatch(
+        self, existing: Equipment, uuid: StdUUID, if_match: str | None
+    ) -> None:
         if not if_match:
             return
         expected_version = int(if_match.strip('"').lstrip("vV"))

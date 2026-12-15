@@ -184,9 +184,9 @@ INGREDIENT_ENRICHMENT_AGENT_MCP_URL=http://127.0.0.1:8034/mcp
 INGREDIENT_ENRICHMENT_AGENT_MCP_TIMEOUT_SECONDS=180
 ```
 
-En développement local, l'adapter transmet aussi le tenant configuré par
-`REKIPE_TENANT_URI` dans `X-Tenant-URI`. Les deux API conservent ainsi leur
-propre résolution multitenant sans partager de coordonnées MongoDB.
+Le contexte authentifié est propagé avec son Bearer, `X-Rekipe-Tenant-Id` et
+`X-Request-Id`. `REKIPE_TENANT_URI` reste un alias de stockage réservé au bypass
+local et n'est jamais transmis comme preuve de membership.
 
 L'agent construit le brief, appelle le contrat générique de `media`, crée une
 suggestion limitée à `media_profile`, puis l'applique sans écraser une image
@@ -261,12 +261,13 @@ Les filtres optionnels sont :
 
 Tous les tools injectent le contexte tenant avant d'accéder aux données. En
 développement local, `rekipe_dev.sh` configure le tenant `foyer-demo` lorsque
-l'authentification est explicitement désactivée. Un client HTTP peut aussi
-transmettre `X-Tenant-URI` dans ce mode uniquement.
+l'authentification est explicitement désactivée. Le bypass exige également les
+UUID `REKIPE_TENANT_ID` et `REKIPE_MEMBERSHIP_ID`, et reste limité au loopback.
 
 Hors développement local, le client MCP doit transmettre un jeton Bearer
-valide. Le tenant est alors résolu depuis le contexte authentifié ; un en-tête
-fourni arbitrairement par le client ne doit pas permettre de changer de foyer.
+valide. Le tenant actif vient du claim `rekipe_tenants`. L'en-tête
+`X-Rekipe-Tenant-Id` ne peut que sélectionner l'un des memberships prouvés par
+le jeton ; il ne peut jamais élargir les droits.
 
 ## Vérifier les tools enregistrés
 

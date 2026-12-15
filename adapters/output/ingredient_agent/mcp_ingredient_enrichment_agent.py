@@ -8,6 +8,7 @@ import fastmcp
 from fastmcp.client.transports import StreamableHttpTransport
 from pydantic import BaseModel, ValidationError
 
+from application.security.caller_identity import downstream_headers
 from domain.models.ingredient_ai_enrichment import IngredientAIEnrichment
 from domain.models.ingredient_image_generation import IngredientImageGeneration
 from domain.ports.output.ingredient_enrichment_agent import IngredientEnrichmentAgent
@@ -30,13 +31,11 @@ class MCPIngredientEnrichmentAgent(IngredientEnrichmentAgent):
         self,
         mcp_url: str,
         timeout_seconds: float = 180.0,
-        tenant_uri: str | None = None,
     ) -> None:
         if urlsplit(mcp_url).scheme not in {"http", "https"}:
             raise ValueError("Ingredient agent MCP URL must use http or https")
         self._mcp_url = mcp_url
         self._timeout_seconds = timeout_seconds
-        self._tenant_uri = tenant_uri
 
     async def complete(self, *, ingredient_uuid: str) -> IngredientAIEnrichment:
         return await self._call(
@@ -46,7 +45,9 @@ class MCPIngredientEnrichmentAgent(IngredientEnrichmentAgent):
             unavailable_message="L’agent de complétion des ingrédients est indisponible",
         )
 
-    async def generate_image(self, *, ingredient_uuid: str) -> IngredientImageGeneration:
+    async def generate_image(
+        self, *, ingredient_uuid: str
+    ) -> IngredientImageGeneration:
         return await self._call(
             tool_name="generate_ingredient_image",
             ingredient_uuid=ingredient_uuid,
@@ -62,10 +63,14 @@ class MCPIngredientEnrichmentAgent(IngredientEnrichmentAgent):
         result_model: type[ResultT],
         unavailable_message: str,
     ) -> ResultT:
-        headers = {"X-Tenant-URI": self._tenant_uri} if self._tenant_uri else None
-        transport = StreamableHttpTransport(self._mcp_url, headers=headers)
+        transport = StreamableHttpTransport(
+            self._mcp_url,
+            headers=downstream_headers(),
+        )
         try:
-            async with fastmcp.Client(transport, timeout=self._timeout_seconds) as client:
+            async with fastmcp.Client(
+                transport, timeout=self._timeout_seconds
+            ) as client:
                 result = await client.call_tool(
                     tool_name,
                     {"ingredient_uuid": ingredient_uuid},
@@ -83,7 +88,9 @@ class MCPIngredientEnrichmentAgent(IngredientEnrichmentAgent):
                 try:
                     payload = json.loads(text)
                 except json.JSONDecodeError as exc:
-                    raise RuntimeError("Ingredient agent returned invalid JSON") from exc
+                    raise RuntimeError(
+                        "Ingredient agent returned invalid JSON"
+                    ) from exc
 
         try:
             return result_model.model_validate(_plain_data(payload))

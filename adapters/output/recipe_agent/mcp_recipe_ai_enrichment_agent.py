@@ -8,6 +8,7 @@ import fastmcp
 from fastmcp.client.transports import StreamableHttpTransport
 from pydantic import BaseModel, ValidationError
 
+from application.security.caller_identity import downstream_headers
 from domain.models.recipe_ai_enrichment import RecipeAIEnrichment
 from domain.ports.output.recipe_ai_enrichment_agent import RecipeAIEnrichmentAgent
 
@@ -35,9 +36,14 @@ class MCPRecipeAIEnrichmentAgent(RecipeAIEnrichmentAgent):
         recipe_uuid: str,
         generate_image: bool = True,
     ) -> RecipeAIEnrichment:
-        transport = StreamableHttpTransport(self._mcp_url)
+        transport = StreamableHttpTransport(
+            self._mcp_url,
+            headers=downstream_headers(),
+        )
         try:
-            async with fastmcp.Client(transport, timeout=self._timeout_seconds) as client:
+            async with fastmcp.Client(
+                transport, timeout=self._timeout_seconds
+            ) as client:
                 result = await client.call_tool(
                     "ai_enrich_recipe",
                     {
@@ -63,4 +69,6 @@ class MCPRecipeAIEnrichmentAgent(RecipeAIEnrichmentAgent):
         try:
             return RecipeAIEnrichment.model_validate(_plain_data(payload))
         except ValidationError as exc:
-            raise RuntimeError("Recipe AI agent returned an invalid enrichment result") from exc
+            raise RuntimeError(
+                "Recipe AI agent returned an invalid enrichment result"
+            ) from exc

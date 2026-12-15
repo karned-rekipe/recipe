@@ -7,8 +7,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
+from application.security.caller_identity import downstream_headers
 from domain.models.generated_image import GeneratedImage
-from domain.ports.output.image_generator import ImageGenerationRateLimitError, ImageGenerator
+from domain.ports.output.image_generator import (
+    ImageGenerationRateLimitError,
+    ImageGenerator,
+)
 from pydantic import ValidationError
 
 
@@ -39,13 +43,15 @@ class MediaImageGenerator(ImageGenerator):
         try:
             return GeneratedImage.model_validate(response_payload)
         except ValidationError as exc:
-            raise RuntimeError("Media service returned an invalid image payload") from exc
+            raise RuntimeError(
+                "Media service returned an invalid image payload"
+            ) from exc
 
     def _post_json(self, payload: dict[str, object]) -> object:
         request = Request(
             urljoin(self._base_url, "v1/images/generate"),
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", **downstream_headers()},
             method="POST",
         )
         try:
@@ -56,7 +62,9 @@ class MediaImageGenerator(ImageGenerator):
             detail = self._http_error_detail(exc)
             if exc.code == 429:
                 raise ImageGenerationRateLimitError(detail) from exc
-            raise RuntimeError(f"Media service rejected image generation with HTTP {exc.code}") from exc
+            raise RuntimeError(
+                f"Media service rejected image generation with HTTP {exc.code}"
+            ) from exc
         except (URLError, TimeoutError) as exc:
             raise RuntimeError("Media service is unavailable") from exc
         except json.JSONDecodeError as exc:

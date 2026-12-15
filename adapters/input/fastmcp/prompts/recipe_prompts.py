@@ -9,7 +9,9 @@ _EXPLORE_PREVIEW_LIMIT = 20
 
 
 class RecipePrompts:
-    def __init__(self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP) -> None:
+    def __init__(
+        self, service: RecipeService, logger: Logger, mcp: fastmcp.FastMCP
+    ) -> None:
         self._service = service
         self._logger = logger
         self._mcp = mcp
@@ -42,7 +44,9 @@ class RecipePrompts:
             await inject_tenant_uri(ctx)
             items = await service.find_all()
             if not items:
-                snapshot = "No recipes available yet. Use create_recipe to add the first one."
+                snapshot = (
+                    "No recipes available yet. Use create_recipe to add the first one."
+                )
             else:
                 names = ", ".join(i.name for i in items[:_EXPLORE_PREVIEW_LIMIT])
                 total = len(items)

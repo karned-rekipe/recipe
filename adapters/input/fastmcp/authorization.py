@@ -17,12 +17,17 @@ import fastmcp
 from fastmcp.server.auth import (
     AccessToken,
     AuthCheck,
+    AuthContext,
     JWTVerifier,
     RemoteAuthProvider,
-    require_scopes,
 )
+from fastmcp.server.dependencies import get_http_request
 from pydantic import AnyHttpUrl
 
+from application.security.tenant_context import (
+    TenantContextError,
+    select_tenant_context,
+)
 from arclith.infrastructure.config import load_config_dir
 
 READ_SCOPE = "recipes:read"
@@ -129,7 +134,9 @@ def build_mcp_auth_provider() -> RemoteAuthProvider | None:
         "REKIPE_MCP_AUTH_JWKS_URI",
         f"{keycloak.url.rstrip('/')}/realms/{keycloak.realm}/protocol/openid-connect/certs",
     )
-    required_role = os.getenv("REKIPE_MCP_AUTH_REQUIRED_ROLE", "rekipe:mcp-access").strip()
+    required_role = os.getenv(
+        "REKIPE_MCP_AUTH_REQUIRED_ROLE", "rekipe:mcp-access"
+    ).strip()
     if not required_role:
         raise RuntimeError("REKIPE_MCP_AUTH_REQUIRED_ROLE ne peut pas être vide")
     resource_url = f"{public_base_url}/mcp"
@@ -158,10 +165,40 @@ def _declared_scopes(scopes: tuple[str, ...]) -> tuple[str, ...]:
 def _component_auth(mcp: fastmcp.FastMCP, scopes: tuple[str, ...]) -> AuthCheck | None:
     if mcp.auth is None:
         return None
-    return require_scopes(*_declared_scopes(scopes))
+    required_scopes = frozenset(_declared_scopes(scopes))
+    allowed_roles = _roles_for_scopes(scopes)
+
+    def authorize(auth_context: AuthContext) -> bool:
+        token = auth_context.token
+        if token is None or not required_scopes.issubset(token.scopes):
+            return False
+        try:
+            request = get_http_request()
+            context = select_tenant_context(
+                token.claims,
+                request.headers.get("X-Rekipe-Tenant-Id"),
+                request.headers.get("X-Request-Id"),
+            )
+        except (RuntimeError, TenantContextError):
+            return False
+        return not context.roles.isdisjoint(allowed_roles)
+
+    return authorize
 
 
-def _oauth_meta(scopes: tuple[str, ...], meta: dict[str, Any] | None = None) -> dict[str, Any]:
+def _roles_for_scopes(scopes: tuple[str, ...]) -> frozenset[str]:
+    if ADMIN_SCOPE in scopes:
+        return frozenset({"admin"})
+    if any(
+        scope in scopes for scope in (WRITE_SCOPE, IMAGE_GENERATE_SCOPE, DELETE_SCOPE)
+    ):
+        return frozenset({"admin", "member"})
+    return frozenset({"admin", "member", "child", "guest"})
+
+
+def _oauth_meta(
+    scopes: tuple[str, ...], meta: dict[str, Any] | None = None
+) -> dict[str, Any]:
     merged = dict(meta or {})
     merged["securitySchemes"] = [
         {"type": "oauth2", "scopes": list(_declared_scopes(scopes))},

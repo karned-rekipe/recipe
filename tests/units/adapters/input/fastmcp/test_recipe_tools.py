@@ -5,8 +5,12 @@ import fastmcp
 import pytest
 
 from adapters.input.fastmcp.tools import AdminMCP, RecipeMCP
-from adapters.output.memory.repositories.equipment_repository import InMemoryEquipmentRepository
-from adapters.output.memory.repositories.ingredient_repository import InMemoryIngredientRepository
+from adapters.output.memory.repositories.equipment_repository import (
+    InMemoryEquipmentRepository,
+)
+from adapters.output.memory.repositories.ingredient_repository import (
+    InMemoryIngredientRepository,
+)
 from application.services.recipe_service import RecipeService
 from domain.models.equipment import Equipment
 from domain.models.generated_image import GeneratedImage
@@ -27,18 +31,22 @@ def _payload(**kwargs) -> dict:
         "name": "Farine",
         "description": "Recette de base",
         "servings": 4,
-        "ingredients": [{
-            "ingredient_uuid": INGREDIENT_UUID,
-            "quantity": 500,
-            "unit": "g",
-        }],
+        "ingredients": [
+            {
+                "ingredient_uuid": INGREDIENT_UUID,
+                "quantity": 500,
+                "unit": "g",
+            }
+        ],
         "equipment": [{"equipment_uuid": EQUIPMENT_UUID, "quantity": 1}],
-        "steps": [{
-            "name": "Melanger",
-            "description": "Melanger les ingredients.",
-            "rank": 1,
-            "secondary_images": [],
-        }],
+        "steps": [
+            {
+                "name": "Melanger",
+                "description": "Melanger les ingredients.",
+                "rank": 1,
+                "secondary_images": [],
+            }
+        ],
         "sources": [],
         "secondary_images": [],
     }
@@ -78,16 +86,18 @@ def equipment_repo():
 @pytest.fixture
 def image_generator():
     generator = AsyncMock(spec=ImageGenerator)
-    generator.generate.return_value = GeneratedImage.model_validate({
-        "image": {
-            "bucket": "recipes",
-            "key": "recipes/generated.png",
-            "url": "/api/media/v1/buckets/recipes/objects/recipes/generated.png",
-            "content_type": "image/png",
-            "size_bytes": 1234,
-        },
-        "provider": "test",
-    })
+    generator.generate.return_value = GeneratedImage.model_validate(
+        {
+            "image": {
+                "bucket": "recipes",
+                "key": "recipes/generated.png",
+                "url": "/api/media/v1/buckets/recipes/objects/recipes/generated.png",
+                "content_type": "image/png",
+                "size_bytes": 1234,
+            },
+            "provider": "test",
+        }
+    )
     return generator
 
 
@@ -106,7 +116,9 @@ def ai_enrichment_agent():
 
 
 @pytest.fixture
-def service(repo, ingredient_repo, equipment_repo, image_generator, ai_enrichment_agent, logger):
+def service(
+    repo, ingredient_repo, equipment_repo, image_generator, ai_enrichment_agent, logger
+):
     return RecipeService(
         repo,
         logger,
@@ -119,8 +131,18 @@ def service(repo, ingredient_repo, equipment_repo, image_generator, ai_enrichmen
 
 @pytest.fixture
 async def client(service, logger, mcp_app):
-    with patch("adapters.input.fastmcp.tools.recipe_tools.inject_tenant_uri", new=AsyncMock()):
+    with (
+        patch(
+            "adapters.input.fastmcp.tools.recipe_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
+        patch(
+            "adapters.input.fastmcp.tools.admin_tools.inject_tenant_uri",
+            new=AsyncMock(),
+        ),
+    ):
         from infrastructure.purge_registry import PurgeRegistry
+
         registry = PurgeRegistry()
         registry.register("recipes", service.purge)
         RecipeMCP(service, logger, mcp_app)
@@ -173,14 +195,22 @@ async def test_get_found(client, created_uuid):
 
 
 async def test_get_not_found_returns_none(client):
-    result = await client.call_tool("get_recipe", {"uuid": "01951234-5678-7abc-def0-000000000000"})
+    result = await client.call_tool(
+        "get_recipe", {"uuid": "01951234-5678-7abc-def0-000000000000"}
+    )
     assert _data(result) is None
 
 
 async def test_normalize_origin_country_returns_supported_code_without_failing(client):
-    normalized = await client.call_tool("normalize_origin_country", {"origin_country": "uk"})
-    guadeloupe = await client.call_tool("normalize_origin_country", {"origin_country": "GP"})
-    unsupported = await client.call_tool("normalize_origin_country", {"origin_country": "XK"})
+    normalized = await client.call_tool(
+        "normalize_origin_country", {"origin_country": "uk"}
+    )
+    guadeloupe = await client.call_tool(
+        "normalize_origin_country", {"origin_country": "GP"}
+    )
+    unsupported = await client.call_tool(
+        "normalize_origin_country", {"origin_country": "XK"}
+    )
 
     assert _data(normalized) == {
         "origin_country": "GB",
@@ -214,11 +244,13 @@ async def test_patch_replaces_provided_sections_only(client, created_uuid):
         {
             "uuid": created_uuid,
             "payload": {
-                "ingredients": [{
-                    "ingredient_uuid": INGREDIENT_2_UUID,
-                    "quantity": 450,
-                    "unit": "g",
-                }],
+                "ingredients": [
+                    {
+                        "ingredient_uuid": INGREDIENT_2_UUID,
+                        "quantity": 450,
+                        "unit": "g",
+                    }
+                ],
             },
         },
     )
@@ -244,10 +276,15 @@ async def test_patch_updates_migration_metadata(client, created_uuid):
     data = _data(result)
 
     assert data["quality_status"] == "validated"
-    assert data["migration_metadata"] == {"source_table": "mkg_recipe", "qc_passed": True}
+    assert data["migration_metadata"] == {
+        "source_table": "mkg_recipe",
+        "qc_passed": True,
+    }
 
 
-async def test_generate_recipe_image_attaches_media_result(client, created_uuid, image_generator):
+async def test_generate_recipe_image_attaches_media_result(
+    client, created_uuid, image_generator
+):
     result = await client.call_tool("generate_recipe_image", {"uuid": created_uuid})
     data = _data(result)
 
@@ -311,7 +348,11 @@ async def test_list_filters_recipes_without_main_image(client):
     )
     await client.call_tool(
         "create_recipe",
-        {"payload": _payload(name="Avec image", main_image="https://example.com/recipe.jpg")},
+        {
+            "payload": _payload(
+                name="Avec image", main_image="https://example.com/recipe.jpg"
+            )
+        },
     )
 
     result = await client.call_tool("list_recipes", {"has_main_image": False})
@@ -324,7 +365,11 @@ async def test_list_combines_main_image_filter_and_pagination(client):
     await client.call_tool("create_recipe", {"payload": _payload(name="A illustrer 2")})
     await client.call_tool(
         "create_recipe",
-        {"payload": _payload(name="Deja illustree", main_image="https://example.com/recipe.jpg")},
+        {
+            "payload": _payload(
+                name="Deja illustree", main_image="https://example.com/recipe.jpg"
+            )
+        },
     )
 
     result = await client.call_tool(
@@ -335,6 +380,23 @@ async def test_list_combines_main_image_filter_and_pagination(client):
     items = _data(result)
     assert len(items) == 1
     assert items[0]["name"] == "A illustrer 2"
+
+
+async def test_list_can_return_bounded_page_with_total(client):
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 1")})
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 2")})
+    await client.call_tool("create_recipe", {"payload": _payload(name="Recette 3")})
+
+    result = await client.call_tool(
+        "list_recipes",
+        {"offset": 1, "limit": 1, "paginated": True},
+    )
+
+    page = _data(result)
+    assert page["total"] == 3
+    assert page["offset"] == 1
+    assert page["limit"] == 1
+    assert [item["name"] for item in page["items"]] == ["Recette 2"]
 
 
 async def test_duplicate_returns_new_uuid(client, created_uuid):
