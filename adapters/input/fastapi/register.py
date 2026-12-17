@@ -4,11 +4,16 @@ from adapters.input.fastapi.routers import (
     IngredientGroupRouter,
     IngredientRayonRouter,
     IngredientRouter,
+    PortabilityRouter,
     RecipeRouter,
     TagRouter,
     UnitRouter,
 )
-from adapters.input.fastapi.dependencies import require_authenticated_request
+from adapters.input.fastapi.dependencies import (
+    require_authenticated_request,
+    require_portability_request,
+)
+from application.portability import EntityBinding, RecipePortabilityService
 from arclith import Arclith
 from fastapi import Depends, FastAPI
 from infrastructure.containers.equipment_container import build_equipment_service
@@ -32,6 +37,12 @@ from infrastructure.containers.recipe_ai_enrichment_agent_container import (
 )
 from infrastructure.containers.tag_container import build_tag_service
 from infrastructure.purge_registry import purge_registry
+from domain.models.equipment import Equipment
+from domain.models.ingredient import Ingredient
+from domain.models.ingredient_group import IngredientGroup
+from domain.models.ingredient_rayon import IngredientRayon
+from domain.models.recipe import Recipe
+from domain.models.tag import Tag
 
 
 def register_routers(app: FastAPI, arclith: Arclith) -> None:
@@ -106,3 +117,17 @@ def register_routers(app: FastAPI, arclith: Arclith) -> None:
     )
 
     app.include_router(AdminRouter(purge_registry).router, dependencies=protected)
+    portability = RecipePortabilityService(
+        (
+            EntityBinding("ingredient_group", IngredientGroup, group_service),
+            EntityBinding("ingredient_rayon", IngredientRayon, rayon_service),
+            EntityBinding("ingredient", Ingredient, ingredient_service),
+            EntityBinding("equipment", Equipment, equipment_service),
+            EntityBinding("tag", Tag, tag_service),
+            EntityBinding("recipe", Recipe, recipe_service),
+        )
+    )
+    app.include_router(
+        PortabilityRouter(portability).router,
+        dependencies=[Depends(require_portability_request)],
+    )
