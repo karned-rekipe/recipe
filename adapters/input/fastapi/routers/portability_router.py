@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 import hashlib
 from pathlib import Path
 import tempfile
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
@@ -108,23 +109,11 @@ async def _spool_verified(request: Request) -> tuple[Path, str]:
     last_byte = b""
     try:
         with open(handle, "wb", closefd=True) as output:
-            async for chunk in request.stream():
-                total += len(chunk)
-                if total > _MAX_BYTES:
-                    raise PortabilityValidationError(
-                        "content_too_large",
-                        "Flux trop volumineux",
-                    )
-                digest.update(chunk)
-                lines += chunk.count(b"\n")
-                if lines > _MAX_LINES:
-                    raise PortabilityValidationError(
-                        "too_many_objects",
-                        "Trop d'objets",
-                    )
-                if chunk:
-                    last_byte = chunk[-1:]
-                output.write(chunk)
+            total, lines, last_byte = await _copy_request_to_file(
+                request,
+                output,
+                digest,
+            )
         if total and last_byte != b"\n":
             lines += 1
         if lines > _MAX_LINES:
@@ -141,6 +130,34 @@ async def _spool_verified(request: Request) -> tuple[Path, str]:
     except Exception:
         path.unlink(missing_ok=True)
         raise
+
+
+async def _copy_request_to_file(
+    request: Request,
+    output,
+    digest: Any,
+) -> tuple[int, int, bytes]:
+    total = 0
+    lines = 0
+    last_byte = b""
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > _MAX_BYTES:
+            raise PortabilityValidationError(
+                "content_too_large",
+                "Flux trop volumineux",
+            )
+        digest.update(chunk)
+        lines += chunk.count(b"\n")
+        if lines > _MAX_LINES:
+            raise PortabilityValidationError(
+                "too_many_objects",
+                "Trop d'objets",
+            )
+        if chunk:
+            last_byte = chunk[-1:]
+        output.write(chunk)
+    return total, lines, last_byte
 
 
 async def _file_lines(path: Path) -> AsyncIterator[bytes]:

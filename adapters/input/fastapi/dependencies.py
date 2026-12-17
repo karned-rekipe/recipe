@@ -237,34 +237,14 @@ async def require_portability_request(
         return
     try:
         claims = await _get_require_auth_fn()(credentials)
-        raw_scope = claims.get("scope", "")
-        scopes = frozenset(raw_scope.split()) if isinstance(raw_scope, str) else frozenset()
-        if "tenant:portability" not in scopes:
-            raise TenantContextError("insufficient_scope", "Scope de portabilité requis", 403)
-        subject = claims.get("sub")
-        raw_tenant_id = request.headers.get("X-Rekipe-Tenant-Id")
-        if not isinstance(subject, str) or not subject or not raw_tenant_id:
-            raise TenantContextError("invalid_token", "Contexte machine incomplet", 401)
-        tenant_id = UUID(raw_tenant_id)
-        if str(tenant_id) != raw_tenant_id.lower():
-            raise ValueError("non canonical tenant id")
-        context = TenantContext(
-            user_id=subject,
-            tenant_id=tenant_id,
-            membership_id=uuid5(
-                NAMESPACE_URL,
-                f"rekipe-portability:{subject}:{tenant_id}",
-            ),
-            roles=frozenset({"admin"}),
-            request_id=request.headers.get("X-Request-Id") or str(uuid4()),
-            actor_type="service",
-            scopes=scopes,
-        )
+        context = _build_portability_context(request, claims)
     except (TenantContextError, ValueError) as exc:
         error = (
             exc
             if isinstance(exc, TenantContextError)
-            else TenantContextError("invalid_tenant", "Le tenant cible est invalide", 403)
+            else TenantContextError(
+                "invalid_tenant", "Le tenant cible est invalide", 403
+            )
         )
         raise _tenant_http_error(error, request) from exc
 
@@ -296,6 +276,37 @@ async def require_portability_request(
         from arclith.adapters.context import set_tenant_context
 
         set_tenant_context(AdapterTenantContext())
+
+
+def _build_portability_context(
+    request: Request,
+    claims: dict[str, Any],
+) -> TenantContext:
+    raw_scope = claims.get("scope", "")
+    scopes = frozenset(raw_scope.split()) if isinstance(raw_scope, str) else frozenset()
+    if "tenant:portability" not in scopes:
+        raise TenantContextError(
+            "insufficient_scope", "Scope de portabilité requis", 403
+        )
+    subject = claims.get("sub")
+    raw_tenant_id = request.headers.get("X-Rekipe-Tenant-Id")
+    if not isinstance(subject, str) or not subject or not raw_tenant_id:
+        raise TenantContextError("invalid_token", "Contexte machine incomplet", 401)
+    tenant_id = UUID(raw_tenant_id)
+    if str(tenant_id) != raw_tenant_id.lower():
+        raise ValueError("non canonical tenant id")
+    return TenantContext(
+        user_id=subject,
+        tenant_id=tenant_id,
+        membership_id=uuid5(
+            NAMESPACE_URL,
+            f"rekipe-portability:{subject}:{tenant_id}",
+        ),
+        roles=frozenset({"admin"}),
+        request_id=request.headers.get("X-Request-Id") or str(uuid4()),
+        actor_type="service",
+        scopes=scopes,
+    )
 
 
 def _required_local_value(name: str) -> str:
