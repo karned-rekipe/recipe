@@ -3,13 +3,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from arclith.adapters.output.mongodb.config import MongoDBConfig
-from arclith.adapters.output.mongodb.repository import MongoDBRepository
+from adapters.output.mongodb.repositories.portability_repository import PortabilityMongoRepository
 from arclith.domain.ports.logger import Logger
 from domain.models.ingredient_group import IngredientGroup
 from domain.ports.output.ingredient_group_repository import IngredientGroupRepository
 
 
-class MongoDBIngredientGroupRepository(MongoDBRepository[IngredientGroup], IngredientGroupRepository):
+class MongoDBIngredientGroupRepository(PortabilityMongoRepository[IngredientGroup], IngredientGroupRepository):
     def __init__(self, config: MongoDBConfig, logger: Logger) -> None:
         super().__init__(
             MongoDBConfig(uri=config.uri, db_name=config.db_name, collection_name="ingredient_group"),

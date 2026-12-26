@@ -46,7 +46,7 @@ class PortabilityRouter:
     async def export_portability(self) -> StreamingResponse:
         count = await self._service.object_count()
         return StreamingResponse(
-            self._service.export_lines(),
+            self._service.export_lines(expected_count=count),
             media_type="application/x-ndjson",
             headers={
                 "X-Rekipe-Schema-Version": self._service.schema_version,
