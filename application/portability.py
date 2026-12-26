@@ -150,12 +150,14 @@ class RecipePortabilityService:
             current = await binding.service.read(entity.uuid)
             if current is None:
                 await binding.service.create(entity)
+                await self._verify_persisted(binding, entity)
                 result["created"] += 1
             elif _same_entity(current, entity):
                 result["unchanged"] += 1
             elif strategy == "merge":
                 imported = entity.model_copy(update={"version": current.version})
                 await binding.service.update(imported)
+                await self._verify_persisted(binding, entity)
                 result["updated"] += 1
             else:
                 raise PortabilityValidationError(
@@ -168,6 +170,15 @@ class RecipePortabilityService:
                 "Checksum invalide",
             )
         return {**result, "verified": True, "idempotent": True}
+
+    @staticmethod
+    async def _verify_persisted(binding: EntityBinding, entity: Any) -> None:
+        persisted = await binding.service.read(entity.uuid)
+        if persisted is None or not _same_entity(persisted, entity):
+            raise PortabilityValidationError(
+                "persisted_mismatch",
+                f"Objet importé non vérifié : {binding.name}:{entity.uuid}",
+            )
 
     def _parse_line(self, raw_line: bytes) -> tuple[EntityBinding, Any]:
         try:
