@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from arclith.adapters.output.mongodb.config import MongoDBConfig
-from arclith.adapters.output.mongodb.repository import MongoDBRepository
+from adapters.output.mongodb.repositories.portability_repository import PortabilityMongoRepository
 from arclith.domain.ports.logger import Logger
 from domain.models.equipment import Equipment
 from domain.ports.output.equipment_repository import EquipmentRepository
@@ -11,7 +11,7 @@ from pymongo import ReturnDocument
 from uuid6 import UUID
 
 
-class MongoDBEquipmentRepository(MongoDBRepository[Equipment], EquipmentRepository):
+class MongoDBEquipmentRepository(PortabilityMongoRepository[Equipment], EquipmentRepository):
     def __init__(self, config: MongoDBConfig, logger: Logger) -> None:
         super().__init__(config, Equipment, logger)
 

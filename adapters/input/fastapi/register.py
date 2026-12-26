@@ -1,3 +1,7 @@
+from typing import Any
+
+from pydantic import BaseModel
+
 from adapters.input.fastapi.routers import (
     AdminRouter,
     EquipmentRouter,
@@ -43,6 +47,15 @@ from domain.models.ingredient_group import IngredientGroup
 from domain.models.ingredient_rayon import IngredientRayon
 from domain.models.recipe import Recipe
 from domain.models.tag import Tag
+
+
+def _portability_binding(name: str, model: type[BaseModel], service: Any) -> EntityBinding:
+    repository = service.repository
+    stream = getattr(repository, "stream_portability", None)
+    count = getattr(repository, "count_portability", None)
+    if callable(stream) and callable(count):
+        return EntityBinding(name, model, service, stream=stream, count=count)
+    return EntityBinding(name, model, service)
 
 
 def register_routers(app: FastAPI, arclith: Arclith) -> None:
@@ -119,12 +132,12 @@ def register_routers(app: FastAPI, arclith: Arclith) -> None:
     app.include_router(AdminRouter(purge_registry).router, dependencies=protected)
     portability = RecipePortabilityService(
         (
-            EntityBinding("ingredient_group", IngredientGroup, group_service),
-            EntityBinding("ingredient_rayon", IngredientRayon, rayon_service),
-            EntityBinding("ingredient", Ingredient, ingredient_service),
-            EntityBinding("equipment", Equipment, equipment_service),
-            EntityBinding("tag", Tag, tag_service),
-            EntityBinding("recipe", Recipe, recipe_service),
+            _portability_binding("ingredient_group", IngredientGroup, group_service),
+            _portability_binding("ingredient_rayon", IngredientRayon, rayon_service),
+            _portability_binding("ingredient", Ingredient, ingredient_service),
+            _portability_binding("equipment", Equipment, equipment_service),
+            _portability_binding("tag", Tag, tag_service),
+            _portability_binding("recipe", Recipe, recipe_service),
         )
     )
     app.include_router(

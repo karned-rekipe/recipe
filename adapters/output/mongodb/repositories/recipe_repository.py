@@ -5,7 +5,7 @@ from typing import Any
 from typing import cast
 
 from arclith.adapters.output.mongodb.config import MongoDBConfig
-from arclith.adapters.output.mongodb.repository import MongoDBRepository
+from adapters.output.mongodb.repositories.portability_repository import PortabilityMongoRepository
 from arclith.domain.ports.logger import Logger
 from domain.models.recipe import Recipe, RecipeStatus
 from domain.models.recipe_filters import RecipeFilters
@@ -14,7 +14,7 @@ from pymongo import ReturnDocument
 from uuid6 import UUID
 
 
-class MongoDBRecipeRepository(MongoDBRepository[Recipe], RecipeRepository):
+class MongoDBRecipeRepository(PortabilityMongoRepository[Recipe], RecipeRepository):
     def __init__(self, config: MongoDBConfig, logger: Logger) -> None:
         super().__init__(config, Recipe, logger)
 

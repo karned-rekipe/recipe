@@ -3,13 +3,13 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from arclith.adapters.output.mongodb.config import MongoDBConfig
-from arclith.adapters.output.mongodb.repository import MongoDBRepository
+from adapters.output.mongodb.repositories.portability_repository import PortabilityMongoRepository
 from arclith.domain.ports.logger import Logger
 from domain.models.tag import Tag
 from domain.ports.output.tag_repository import TagRepository
 
 
-class MongoDBTagRepository(MongoDBRepository[Tag], TagRepository):
+class MongoDBTagRepository(PortabilityMongoRepository[Tag], TagRepository):
     def __init__(self, config: MongoDBConfig, logger: Logger) -> None:
         super().__init__(config, Tag, logger)
 

@@ -3,14 +3,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
 from arclith.adapters.output.mongodb.config import MongoDBConfig
-from arclith.adapters.output.mongodb.repository import MongoDBRepository
+from adapters.output.mongodb.repositories.portability_repository import PortabilityMongoRepository
 from arclith.domain.ports.logger import Logger
 from domain.models.ingredient import Ingredient
 from domain.ports.output.ingredient_repository import IngredientRepository
 from uuid6 import UUID
 
 
-class MongoDBIngredientRepository(MongoDBRepository[Ingredient], IngredientRepository):
+class MongoDBIngredientRepository(PortabilityMongoRepository[Ingredient], IngredientRepository):
     def __init__(self, config: MongoDBConfig, logger: Logger) -> None:
         super().__init__(config, Ingredient, logger)
 
