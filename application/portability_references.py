@@ -20,6 +20,8 @@ class PortabilityReferences:
         if name == "ingredient":
             self._add("ingredient_group", entity.group_uuid)
             self._add("ingredient_rayon", entity.rayon_uuid)
+            for substitute in entity.substitution_profile.substitute_ingredient_uuids:
+                self._add("ingredient", substitute)
         elif name == "recipe":
             for line in entity.ingredients:
                 self._add("ingredient", line.ingredient_uuid)
