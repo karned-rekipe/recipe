@@ -151,21 +151,35 @@ class RecipePortabilityService:
         if (lines is None) == (source_path is None):
             raise ValueError("Exactly one input source is required")
         result = {"created": 0, "updated": 0, "unchanged": 0}
-        if strategy == "replace_empty_tenant":
-            await self._require_empty()
         with source_path.open("rb") if source_path else tempfile.TemporaryFile() as spool:
             references, offsets = await self._index_source(
                 lines, source_path, spool, expected_sha256,
             )
+            if strategy == "replace_empty_tenant":
+                await self._require_empty_or_replay(spool, offsets)
             await self._validate_references(references)
             await self._apply_index(spool, offsets, references, strategy, result)
         await self._validate_references(references, include_imported=True)
         return {**result, "verified": True, "idempotent": True}
 
-    async def _require_empty(self) -> None:
+    async def _require_empty_or_replay(
+        self, spool: Any, offsets: dict[str, dict[str, int]],
+    ) -> None:
         for binding in self.bindings:
-            if await self._count(binding):
-                raise PortabilityValidationError("tenant_not_empty", "Le tenant cible n'est pas vide")
+            count = await self._count(binding)
+            matched = 0
+            if count:
+                for position in offsets[binding.name].values():
+                    spool.seek(position)
+                    _, entity = self._parse_line(spool.readline())
+                    current = await binding.service.read(entity.uuid)
+                    if current is None:
+                        continue
+                    if not _same_entity(current, entity):
+                        raise PortabilityValidationError("tenant_not_empty", "Le tenant cible n'est pas vide")
+                    matched += 1
+                if matched != count or await self._count(binding) != count:
+                    raise PortabilityValidationError("tenant_not_empty", "Le tenant cible n'est pas vide")
 
     async def _index_source(
         self, lines: AsyncIterator[bytes] | None, source_path: Path | None,
