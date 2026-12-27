@@ -4,9 +4,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
+from pathlib import Path
+import tempfile
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
+
+from application.portability_references import PortabilityReferences
 
 
 class EntityService(Protocol):
@@ -95,6 +99,7 @@ class RecipePortabilityService:
         target_state = hashlib.sha256()
         collisions: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
+        references = PortabilityReferences()
         async for raw_line in lines:
             digest.update(raw_line)
             binding, entity = self._parse_line(raw_line)
@@ -105,6 +110,7 @@ class RecipePortabilityService:
                     f"UUID dupliqué : {key}",
                 )
             seen.add(key)
+            references.observe(binding.name, entity)
             counts[binding.name] += 1
             existing = await binding.service.read(entity.uuid)
             action, state_line = _preview_target(binding.name, key[1], entity, existing)
@@ -117,6 +123,7 @@ class RecipePortabilityService:
                 "content_checksum_invalid",
                 "Checksum invalide",
             )
+        await self._validate_references(references)
         return {
             "valid": True,
             "writes_performed": False,
@@ -130,54 +137,98 @@ class RecipePortabilityService:
 
     async def apply(
         self,
-        lines: AsyncIterator[bytes],
+        lines: AsyncIterator[bytes] | None,
         *,
         expected_sha256: str,
         strategy: str,
+        source_path: Path | None = None,
     ) -> dict[str, Any]:
         if strategy not in {"reject", "merge", "replace_empty_tenant"}:
             raise PortabilityValidationError(
                 "collision_strategy_invalid",
                 "Stratégie invalide",
             )
-        digest = hashlib.sha256()
+        if (lines is None) == (source_path is None):
+            raise ValueError("Exactly one input source is required")
         result = {"created": 0, "updated": 0, "unchanged": 0}
         if strategy == "replace_empty_tenant":
-            existing_count = 0
-            for binding in self.bindings:
-                existing_count += await self._count(binding)
-            if existing_count:
-                raise PortabilityValidationError(
-                    "tenant_not_empty",
-                    "Le tenant cible n'est pas vide",
-                )
-        async for raw_line in lines:
-            digest.update(raw_line)
-            binding, entity = self._parse_line(raw_line)
-            current = await binding.service.read(entity.uuid)
-            if current is None:
-                await binding.service.create(entity)
-                await self._verify_persisted(binding, entity)
-                result["created"] += 1
-            elif _same_entity(current, entity):
-                result["unchanged"] += 1
-            elif strategy == "merge":
-                imported = entity.model_copy(update={"version": current.version})
-                await binding.service.update(imported)
-                await self._verify_persisted(binding, entity)
-                result["updated"] += 1
-            else:
-                raise PortabilityValidationError(
-                    "uuid_collision",
-                    f"Collision {binding.name}:{entity.uuid}",
-                )
-        if digest.hexdigest() != expected_sha256:
-            raise PortabilityValidationError(
-                "content_checksum_invalid",
-                "Checksum invalide",
+            await self._require_empty()
+        with source_path.open("rb") if source_path else tempfile.TemporaryFile() as spool:
+            references, offsets = await self._index_source(
+                lines, source_path, spool, expected_sha256,
             )
+            await self._validate_references(references)
+            await self._apply_index(spool, offsets, references, strategy, result)
+        await self._validate_references(references, include_imported=True)
         return {**result, "verified": True, "idempotent": True}
 
+    async def _require_empty(self) -> None:
+        for binding in self.bindings:
+            if await self._count(binding):
+                raise PortabilityValidationError("tenant_not_empty", "Le tenant cible n'est pas vide")
+
+    async def _index_source(
+        self, lines: AsyncIterator[bytes] | None, source_path: Path | None,
+        spool: Any, expected_sha256: str,
+    ) -> tuple[PortabilityReferences, dict[str, dict[str, int]]]:
+        digest = hashlib.sha256()
+        references = PortabilityReferences()
+        offsets: dict[str, dict[str, int]] = {binding.name: {} for binding in self.bindings}
+        position = 0
+        source = _file_lines(spool) if source_path else lines
+        assert source is not None
+        async for raw_line in source:
+            digest.update(raw_line)
+            binding, entity = self._parse_line(raw_line)
+            entity_id = str(entity.uuid)
+            if entity_id in offsets[binding.name]:
+                raise PortabilityValidationError("duplicate_uuid", "UUID dupliqué")
+            offsets[binding.name][entity_id] = position
+            references.observe(binding.name, entity)
+            position += len(raw_line)
+            if source_path is None:
+                spool.write(raw_line)
+        if digest.hexdigest() != expected_sha256:
+            raise PortabilityValidationError("content_checksum_invalid", "Checksum invalide")
+        return references, offsets
+
+    async def _apply_index(
+        self, spool: Any, offsets: dict[str, dict[str, int]], references: PortabilityReferences,
+        strategy: str, result: dict[str, int],
+    ) -> None:
+        recipe_order = references.recipe_order() or []
+        for binding in self.bindings:
+            ids = recipe_order if binding.name == "recipe" else list(offsets[binding.name])
+            for entity_id in ids:
+                spool.seek(offsets[binding.name][entity_id])
+                parsed_binding, entity = self._parse_line(spool.readline())
+                result[await self._apply_entity(parsed_binding, entity, strategy)] += 1
+
+    async def _validate_references(
+        self, references: PortabilityReferences, *, include_imported: bool = False,
+    ) -> None:
+        if references.recipe_order() is None:
+            raise PortabilityValidationError("recipe_reference_cycle", "Cycle de sous-recettes")
+        missing = await references.missing(self._by_name, include_imported=include_imported)
+        if missing:
+            detail = ", ".join(f"{name}:{entity_id}" for name, entity_id in missing[:10])
+            raise PortabilityValidationError("reference_missing", f"Références absentes : {detail}")
+
+    async def _apply_entity(self, binding: EntityBinding, entity: Any, strategy: str) -> str:
+        current = await binding.service.read(entity.uuid)
+        if current is None:
+            await binding.service.create(entity)
+            action = "created"
+        elif _same_entity(current, entity):
+            return "unchanged"
+        elif strategy == "merge":
+            imported = entity.model_copy(update={"version": current.version})
+            await binding.service.update(imported)
+            action = "updated"
+        else:
+            raise PortabilityValidationError("uuid_collision", f"Collision {binding.name}:{entity.uuid}")
+        await self._verify_persisted(binding, entity)
+        return action
     @staticmethod
     async def _verify_persisted(binding: EntityBinding, entity: Any) -> None:
         persisted = await binding.service.read(entity.uuid)
@@ -213,6 +264,11 @@ class RecipePortabilityService:
                 "invalid_ndjson",
                 "Flux Recipe invalide",
             ) from exc
+
+
+async def _file_lines(source: Any) -> AsyncIterator[bytes]:
+    while line := source.readline():
+        yield line
 
 
 def _preview_target(

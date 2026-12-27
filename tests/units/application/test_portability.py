@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from hashlib import sha256
+import json
+from pathlib import Path
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -12,6 +14,13 @@ from application.portability import (
     PortabilityValidationError,
     RecipePortabilityService,
 )
+from adapters.output.memory.repositories.recipe_repository import InMemoryRecipeRepository
+from application.services.recipe_service import RecipeService
+from domain.models.ingredient import Ingredient
+from domain.models.recipe import Recipe
+from domain.models.recipe_component import RecipeComponent
+from domain.models.recipe_ingredient import RecipeIngredient
+from uuid6 import uuid7
 
 
 class PortableItem(BaseModel):
@@ -183,3 +192,113 @@ async def test_dry_run_counts_creations_updates_and_unchanged_without_writes() -
     assert (result["created"], result["updated"], result["unchanged"]) == (1, 1, 1)
     replay = await importer.validate(_lines(content), expected_sha256=digest)
     assert replay["planned"] == {"create": 0, "update": 0, "unchanged": 3}
+
+
+def _portable_line(kind: str, entity: BaseModel) -> bytes:
+    return (json.dumps({"type": kind, "schema_version": "1.0",
+                        "data": entity.model_dump(mode="json")}) + "\n").encode()
+
+
+async def test_parent_recipe_imports_after_child_and_catalog_even_when_file_is_reversed() -> None:
+    ingredient_store, recipe_store = FakeService(), FakeService()
+    ingredient = Ingredient(uuid=uuid7(), name="Farine")
+    child = Recipe(uuid=uuid7(), name="Base", ingredients=[
+        RecipeIngredient(ingredient_uuid=ingredient.uuid, quantity=1, unit="g")])
+    parent = Recipe(uuid=uuid7(), name="Gâteau", components=[
+        RecipeComponent(recipe_uuid=child.uuid, label="Base", rank=1)])
+    content = (_portable_line("recipe", parent) + _portable_line("recipe", child)
+               + _portable_line("ingredient", ingredient))
+
+    class CheckedRecipes(FakeService):
+        async def create(self, entity):
+            assert all(child.recipe_uuid in self.items for child in entity.components)
+            assert all(line.ingredient_uuid in ingredient_store.items for line in entity.ingredients)
+            return await super().create(entity)
+
+    recipe_store = CheckedRecipes()
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, ingredient_store),
+                                         EntityBinding("recipe", Recipe, recipe_store)))
+    digest = sha256(content).hexdigest()
+    preview = await service.validate(_lines(content), expected_sha256=digest)
+    assert preview["writes_performed"] is False
+    result = await service.apply(_lines(content), expected_sha256=digest, strategy="merge")
+    assert result["created"] == 3 and result["verified"] is True
+    assert list(recipe_store.items) == [child.uuid, parent.uuid]
+    replay = await service.apply(_lines(content), expected_sha256=digest, strategy="merge")
+    assert replay["unchanged"] == 3
+
+
+async def test_missing_recipe_reference_and_cycles_fail_without_writes() -> None:
+    recipe_store, ingredient_store = FakeService(), FakeService()
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, ingredient_store),
+                                         EntityBinding("recipe", Recipe, recipe_store)))
+    child_id, parent_id, missing_id = uuid7(), uuid7(), uuid7()
+    parent = Recipe(uuid=parent_id, name="Parent", ingredients=[
+        RecipeIngredient(ingredient_uuid=missing_id, quantity=1, unit="g")])
+    missing = _portable_line("recipe", parent)
+    for action in ("validate", "apply"):
+        with pytest.raises(PortabilityValidationError) as error:
+            kwargs = {"strategy": "merge"} if action == "apply" else {}
+            await getattr(service, action)(_lines(missing), expected_sha256=sha256(missing).hexdigest(), **kwargs)
+        assert error.value.code == "reference_missing"
+    assert not recipe_store.items and not ingredient_store.items
+
+    parent = Recipe(uuid=parent_id, name="Parent", components=[
+        RecipeComponent(recipe_uuid=child_id, label="Enfant", rank=1)])
+    child = Recipe(uuid=child_id, name="Enfant", components=[
+        RecipeComponent(recipe_uuid=parent_id, label="Parent", rank=1)])
+    cycle = _portable_line("recipe", parent) + _portable_line("recipe", child)
+    with pytest.raises(PortabilityValidationError) as error:
+        await service.validate(_lines(cycle), expected_sha256=sha256(cycle).hexdigest())
+    assert error.value.code == "recipe_reference_cycle"
+    assert not recipe_store.items
+
+
+async def test_recipe_reference_may_already_exist_in_the_target() -> None:
+    recipe_store, ingredient_store = FakeService(), FakeService()
+    ingredient = Ingredient(uuid=uuid7(), name="Farine")
+    ingredient_store.items[ingredient.uuid] = ingredient
+    recipe = Recipe(uuid=uuid7(), name="Base", ingredients=[
+        RecipeIngredient(ingredient_uuid=ingredient.uuid, quantity=1, unit="g")])
+    content = _portable_line("recipe", recipe)
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, ingredient_store),
+                                         EntityBinding("recipe", Recipe, recipe_store)))
+    result = await service.apply(_lines(content), expected_sha256=sha256(content).hexdigest(),
+                                 strategy="merge")
+    assert result["verified"] is True and result["created"] == 1
+
+
+async def test_file_backed_import_checks_the_replayed_file_before_writes(tmp_path: Path) -> None:
+    target = FakeService()
+    service = RecipePortabilityService((EntityBinding("item", PortableItem, target),))
+    item = PortableItem(uuid=UUID(int=86), name="portable")
+    content = _portable_line("item", item)
+    path = tmp_path / "portable.ndjson"
+    path.write_bytes(content)
+    with pytest.raises(PortabilityValidationError) as error:
+        await service.apply(None, source_path=path, expected_sha256="0" * 64, strategy="merge")
+    assert error.value.code == "content_checksum_invalid" and not target.items
+    result = await service.apply(None, source_path=path,
+                                 expected_sha256=sha256(content).hexdigest(), strategy="merge")
+    assert result["created"] == 1 and target.items[item.uuid] == item
+
+
+async def test_parent_and_child_replay_with_real_recipe_service(logger) -> None:
+    source = RecipeService(InMemoryRecipeRepository(), logger)
+    target = RecipeService(InMemoryRecipeRepository(), logger)
+    ingredient_store = FakeService()
+    ingredient = Ingredient(uuid=uuid7(), name="Farine")
+    child = await source.create(Recipe(name="Base", ingredients=[
+        RecipeIngredient(ingredient_uuid=ingredient.uuid, quantity=1, unit="g")]))
+    parent = await source.create(Recipe(name="Gâteau", components=[
+        RecipeComponent(recipe_uuid=child.uuid, label="Base", rank=1)]))
+    content = (_portable_line("recipe", parent) + _portable_line("recipe", child)
+               + _portable_line("ingredient", ingredient))
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, ingredient_store),
+                                         EntityBinding("recipe", Recipe, target)))
+    result = await service.apply(_lines(content), expected_sha256=sha256(content).hexdigest(),
+                                 strategy="merge")
+    restored = await target.read(parent.uuid)
+    assert result["created"] == 3 and result["verified"] is True
+    assert restored is not None and restored.components[0].recipe_uuid == child.uuid
+    assert restored.ingredients[0].ingredient_uuid == ingredient.uuid
