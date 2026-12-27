@@ -373,3 +373,48 @@ async def test_empty_import_preview_detects_existing_target_data(state: str, rea
     assert report["empty_import_ready"] is ready
     assert report["target_counts"] == {"item": len(original)}
     assert target.items == original
+
+
+async def test_ingredient_substitution_references_are_validated_before_import() -> None:
+    source_id, substitute_id = uuid7(), uuid7()
+    ingredient = Ingredient(uuid=source_id, name="Farine", substitution_profile={
+        "substitute_ingredient_uuids": [substitute_id],
+    })
+    substitute = Ingredient(uuid=substitute_id, name="Alternative", substitution_profile={
+        "substitute_ingredient_uuids": [source_id],
+    })
+    store = FakeService()
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, store),))
+    missing = _portable_line("ingredient", ingredient)
+    for action in ("validate", "apply"):
+        with pytest.raises(PortabilityValidationError) as error:
+            kwargs = {"strategy": "merge"} if action == "apply" else {}
+            await getattr(service, action)(_lines(missing), expected_sha256=sha256(missing).hexdigest(), **kwargs)
+        assert error.value.code == "reference_missing"
+    assert not store.items
+
+    content = missing + _portable_line("ingredient", substitute)
+    digest = sha256(content).hexdigest()
+    assert (await service.validate(_lines(content), expected_sha256=digest))["writes_performed"] is False
+    result = await service.apply(_lines(content), expected_sha256=digest, strategy="replace_empty_tenant")
+    assert result["created"] == 2 and result["verified"] is True
+    assert store.items[ingredient.uuid].substitution_profile.substitute_ingredient_uuids == [substitute.uuid]
+    replay = await service.apply(_lines(content), expected_sha256=digest, strategy="replace_empty_tenant")
+    assert replay["unchanged"] == 2
+
+
+async def test_ingredient_substitution_can_resolve_in_the_target() -> None:
+    source_id, substitute_id = uuid7(), uuid7()
+    ingredient = Ingredient(uuid=source_id, name="Farine", substitution_profile={
+        "substitute_ingredient_uuids": [substitute_id],
+    })
+    substitute = Ingredient(uuid=substitute_id, name="Alternative")
+    store = FakeService()
+    store.items[substitute.uuid] = substitute
+    service = RecipePortabilityService((EntityBinding("ingredient", Ingredient, store),))
+    content = _portable_line("ingredient", ingredient)
+    digest = sha256(content).hexdigest()
+    assert (await service.validate(_lines(content), expected_sha256=digest))["writes_performed"] is False
+    result = await service.apply(_lines(content), expected_sha256=digest, strategy="merge")
+    assert result["created"] == 1 and result["verified"] is True
+    assert store.items[substitute.uuid] == substitute
