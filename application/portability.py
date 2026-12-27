@@ -91,6 +91,8 @@ class RecipePortabilityService:
     ) -> dict[str, Any]:
         digest = hashlib.sha256()
         counts = {binding.name: 0 for binding in self.bindings}
+        planned = {"create": 0, "update": 0, "unchanged": 0}
+        target_state = hashlib.sha256()
         collisions: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
         async for raw_line in lines:
@@ -105,7 +107,10 @@ class RecipePortabilityService:
             seen.add(key)
             counts[binding.name] += 1
             existing = await binding.service.read(entity.uuid)
-            if existing is not None and not _same_entity(existing, entity):
+            action, state_line = _preview_target(binding.name, key[1], entity, existing)
+            target_state.update(state_line)
+            planned[action] += 1
+            if action == "update":
                 collisions.append({"type": binding.name, "uuid": str(entity.uuid)})
         if digest.hexdigest() != expected_sha256:
             raise PortabilityValidationError(
@@ -117,6 +122,8 @@ class RecipePortabilityService:
             "writes_performed": False,
             "object_count": sum(counts.values()),
             "counts": counts,
+            "planned": planned,
+            "target_state_sha256": target_state.hexdigest(),
             "collisions": collisions,
             "warnings": [],
         }
@@ -206,6 +213,22 @@ class RecipePortabilityService:
                 "invalid_ndjson",
                 "Flux Recipe invalide",
             ) from exc
+
+
+def _preview_target(
+    name: str, entity_id: str, entity: BaseModel, existing: BaseModel | None
+) -> tuple[str, bytes]:
+    version = None if existing is None else getattr(existing, "version", None)
+    if existing is not None and (type(version) is not int or version < 1):
+        raise PortabilityValidationError(
+            "target_version_invalid", "Version de la donnée cible invalide"
+        )
+    state_line = json.dumps(
+        [name, entity_id, version], ensure_ascii=True, separators=(",", ":")
+    ).encode() + b"\n"
+    if existing is None:
+        return "create", state_line
+    return ("unchanged" if _same_entity(existing, entity) else "update"), state_line
 
 
 def _same_entity(left: BaseModel, right: BaseModel) -> bool:
