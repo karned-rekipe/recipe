@@ -17,3 +17,5 @@ si tous les objets présents sont identiques au fichier validé. Tout objet
 supplémentaire ou différent interrompt l'application avant écriture. Cette
 reprise n'est pas une transaction inter-domaines et la stratégie reste
 désactivée par l'orchestrateur tant que le parcours complet n'est pas prêt.
+
+Pour préparer un import dans un foyer neuf ou la reprise d’une opération, `target_counts` indique les objets présents et `empty_import_ready` précise si leur contenu permet cette stratégie. Ce résultat est un instantané : il doit être revérifié avant écriture. Les réglages uniques du planning peuvent être remplacés ; les médias déjà présents doivent également avoir leurs fichiers intègres.

@@ -96,6 +96,7 @@ class RecipePortabilityService:
         digest = hashlib.sha256()
         counts = {binding.name: 0 for binding in self.bindings}
         planned = {"create": 0, "update": 0, "unchanged": 0}
+        identical = {binding.name: 0 for binding in self.bindings}
         target_state = hashlib.sha256()
         collisions: list[dict[str, str]] = []
         seen: set[tuple[str, str]] = set()
@@ -116,6 +117,8 @@ class RecipePortabilityService:
             action, state_line = _preview_target(binding.name, key[1], entity, existing)
             target_state.update(state_line)
             planned[action] += 1
+            if action == "unchanged":
+                identical[binding.name] += 1
             if action == "update":
                 collisions.append({"type": binding.name, "uuid": str(entity.uuid)})
         if digest.hexdigest() != expected_sha256:
@@ -124,11 +127,17 @@ class RecipePortabilityService:
                 "Checksum invalide",
             )
         await self._validate_references(references)
+        target_counts = {binding.name: await self._count(binding) for binding in self.bindings}
+        empty_import_ready = all(
+            target_counts[binding.name] == identical[binding.name] for binding in self.bindings
+        )
         return {
             "valid": True,
             "writes_performed": False,
             "object_count": sum(counts.values()),
             "counts": counts,
+            "target_counts": target_counts,
+            "empty_import_ready": empty_import_ready,
             "planned": planned,
             "target_state_sha256": target_state.hexdigest(),
             "collisions": collisions,
