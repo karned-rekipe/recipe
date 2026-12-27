@@ -11,3 +11,9 @@ précèdent leurs parents ; les références sont relues à la fin. Le fichier r
 est réutilisé sans conserver tous les documents en mémoire. Les références
 appartenant à d'autres domaines, notamment fournisseurs et médias, ne sont pas
 couvertes par cette vérification locale.
+
+La stratégie interne de foyer vide accepte aussi un sous-ensemble déjà importé
+si tous les objets présents sont identiques au fichier validé. Tout objet
+supplémentaire ou différent interrompt l'application avant écriture. Cette
+reprise n'est pas une transaction inter-domaines et la stratégie reste
+désactivée par l'orchestrateur tant que le parcours complet n'est pas prêt.
