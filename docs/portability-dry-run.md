@@ -21,3 +21,5 @@ désactivée par l'orchestrateur tant que le parcours complet n'est pas prêt.
 Pour préparer un import dans un foyer neuf ou la reprise d’une opération, `target_counts` indique les objets présents et `empty_import_ready` précise si leur contenu permet cette stratégie. Ce résultat est un instantané : il doit être revérifié avant écriture. Les réglages uniques du planning peuvent être remplacés ; les médias déjà présents doivent également avoir leurs fichiers intègres.
 
 Les substitutions enregistrées dans les profils d’ingrédients sont des références au catalogue : la simulation refuse une référence absente de l’archive et du foyer cible. Les substitutions réciproques sont autorisées et relues après import.
+
+La réception supprime ses fichiers temporaires si le transfert échoue ou si la tâche est annulée. Une interruption brutale du processus nécessite une politique de nettoyage du stockage temporaire distincte.
