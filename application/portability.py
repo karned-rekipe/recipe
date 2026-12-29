@@ -16,6 +16,21 @@ from application.portability_references import PortabilityReferences
 MAX_COLLISION_SAMPLES = 100
 
 
+def _append_collision(collisions: list[dict[str, str]], kind: str, identifier: str) -> None:
+    if len(collisions) < MAX_COLLISION_SAMPLES:
+        collisions.append({"type": kind, "uuid": identifier})
+
+
+def _collision_report(collisions: list[dict[str, str]], count: int) -> dict[str, Any]:
+    truncated = count > len(collisions)
+    return {
+        "collisions": collisions,
+        "collision_count": count,
+        "collisions_truncated": truncated,
+        "warnings": ["La liste des conflits est limitée aux 100 premiers éléments."] if truncated else [],
+    }
+
+
 class EntityService(Protocol):
     async def find_all(self) -> list[Any]: ...
 
@@ -120,8 +135,7 @@ class RecipePortabilityService:
                 if action == "unchanged":
                     identical[binding.name] += 1
                 if action == "update":
-                    if len(collisions) < MAX_COLLISION_SAMPLES:
-                        collisions.append({"type": binding.name, "uuid": str(entity.uuid)})
+                    _append_collision(collisions, binding.name, str(entity.uuid))
             if digest.hexdigest() != expected_sha256:
                 raise PortabilityValidationError(
                     "content_checksum_invalid",
@@ -141,11 +155,7 @@ class RecipePortabilityService:
             "empty_import_ready": empty_import_ready,
             "planned": planned,
             "target_state_sha256": target_state.hexdigest(),
-            "collisions": collisions,
-            "collision_count": planned["update"],
-            "collisions_truncated": planned["update"] > len(collisions),
-            "warnings": (["La liste des conflits est limitée aux 100 premiers éléments."]
-                         if planned["update"] > len(collisions) else []),
+            **_collision_report(collisions, planned["update"]),
         }
 
     async def apply(
