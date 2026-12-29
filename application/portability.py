@@ -13,6 +13,9 @@ from pydantic import BaseModel, ValidationError
 from application.portability_references import PortabilityReferences
 
 
+MAX_COLLISION_SAMPLES = 100
+
+
 class EntityService(Protocol):
     async def find_all(self) -> list[Any]: ...
 
@@ -117,7 +120,8 @@ class RecipePortabilityService:
                 if action == "unchanged":
                     identical[binding.name] += 1
                 if action == "update":
-                    collisions.append({"type": binding.name, "uuid": str(entity.uuid)})
+                    if len(collisions) < MAX_COLLISION_SAMPLES:
+                        collisions.append({"type": binding.name, "uuid": str(entity.uuid)})
             if digest.hexdigest() != expected_sha256:
                 raise PortabilityValidationError(
                     "content_checksum_invalid",
@@ -138,7 +142,10 @@ class RecipePortabilityService:
             "planned": planned,
             "target_state_sha256": target_state.hexdigest(),
             "collisions": collisions,
-            "warnings": [],
+            "collision_count": planned["update"],
+            "collisions_truncated": planned["update"] > len(collisions),
+            "warnings": (["La liste des conflits est limitée aux 100 premiers éléments."]
+                         if planned["update"] > len(collisions) else []),
         }
 
     async def apply(

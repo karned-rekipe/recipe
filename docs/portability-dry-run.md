@@ -23,3 +23,8 @@ Pour préparer un import dans un foyer neuf ou la reprise d’une opération, `t
 Les substitutions enregistrées dans les profils d’ingrédients sont des références au catalogue : la simulation refuse une référence absente de l’archive et du foyer cible. Les substitutions réciproques sont autorisées et relues après import.
 
 La réception supprime ses fichiers temporaires si le transfert échoue ou si la tâche est annulée. Une interruption brutale du processus nécessite une politique de nettoyage du stockage temporaire distincte.
+
+Pour les volumes importants, `collision_count` contient le nombre exact de
+collisions et `collisions` présente au plus les 100 premières ;
+`collisions_truncated` indique si d'autres éléments existent. Le contrôle de
+l'état cible reste calculé sur l'ensemble des objets, même non affichés.
