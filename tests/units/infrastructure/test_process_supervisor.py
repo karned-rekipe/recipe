@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from infrastructure.process_supervisor import run_isolated_transports, transport_environment
+import pytest
+
+from infrastructure.process_supervisor import _start_process, run_isolated_transports, transport_environment
 
 
 def test_transport_environment_isolates_modes_and_probe_owner():
@@ -46,3 +50,20 @@ def test_supervisor_stops_sibling_when_a_transport_exits():
     mcp.terminate.assert_called_once()
     api.wait.assert_called_once()
     mcp.wait.assert_called_once()
+
+
+def test_secure_temp_descriptor_is_inherited_by_transport(tmp_path):
+    directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    os.dup2(directory, 198, inheritable=True)
+    os.close(directory)
+    try:
+        env = dict(os.environ, REKIPE_SECURE_TEMP_ROOT="/proc/self/fd/198")
+        child = _start_process([sys.executable, "-c", "import os; os.fstat(198)"], env=env)
+        assert child.wait(timeout=10) == 0
+    finally:
+        os.close(198)
+
+
+def test_supervisor_rejects_unexpected_secure_temp_path():
+    with pytest.raises(ValueError):
+        _start_process([sys.executable, "-c", "pass"], env={"REKIPE_SECURE_TEMP_ROOT": "/tmp"})

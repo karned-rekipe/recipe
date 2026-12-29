@@ -55,6 +55,9 @@ if MODE not in _VALID_MODES:
     sys.exit(1)
 
 arclith = Arclith(_CONFIG)
+# Uvicorn's reload process does not inherit the pinned encrypted directory.
+if os.getenv("REKIPE_SECURE_TEMP_ROOT"):
+    arclith.config.api.reload = False
 validate_security_mode()
 if os.getenv("REKIPE_DISABLE_PROBES", "").lower() in {"1", "true", "yes"}:
     arclith.config.probe.enabled = False
