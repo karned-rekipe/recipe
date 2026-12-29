@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import asyncio
 from hashlib import sha256
 import json
 from pathlib import Path
+import tempfile
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -60,6 +62,50 @@ class FakeService:
 async def _lines(content: bytes) -> AsyncIterator[bytes]:
     for line in content.splitlines(keepends=True):
         yield line
+
+
+@pytest.mark.parametrize("mode", ["validate", "apply"])
+async def test_temporary_index_is_removed_on_cancellation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str,
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    target = FakeService()
+    service = RecipePortabilityService((EntityBinding("item", PortableItem, target),))
+    item = PortableItem(uuid=UUID(int=101), name="test")
+    content = (b'{"type":"item","schema_version":"1.0","data":'
+               + item.model_dump_json().encode() + b"}\n")
+
+    async def interrupted() -> AsyncIterator[bytes]:
+        yield content
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        if mode == "validate":
+            await service.validate(interrupted(), expected_sha256=sha256(content).hexdigest())
+        else:
+            await service.apply(interrupted(), expected_sha256=sha256(content).hexdigest(), strategy="merge")
+    assert not list(tmp_path.iterdir())
+    assert target.items == {}
+
+
+async def test_validation_detects_duplicate_at_end_of_large_stream() -> None:
+    target = FakeService()
+    service = RecipePortabilityService((EntityBinding("item", PortableItem, target),))
+
+    def line(number: int) -> bytes:
+        item = PortableItem(uuid=UUID(int=number + 1), name="test")
+        return (b'{"type":"item","schema_version":"1.0","data":'
+                + item.model_dump_json().encode() + b"}\n")
+
+    async def stream() -> AsyncIterator[bytes]:
+        for number in range(10_000):
+            yield line(number)
+        yield line(0)
+
+    with pytest.raises(PortabilityValidationError) as error:
+        await service.validate(stream(), expected_sha256="0" * 64)
+    assert error.value.code == "duplicate_uuid"
+    assert target.items == {}
 
 
 @pytest.mark.parametrize("existing", [False, True])
