@@ -93,6 +93,12 @@ def run_isolated_transports(
 
 
 def _start_process(command: list[str], *, env: Mapping[str, str]) -> ChildProcess:
+    secure_root = env.get("REKIPE_SECURE_TEMP_ROOT")
+    if secure_root is not None:
+        if secure_root != "/proc/self/fd/198":
+            raise ValueError("Invalid secure temporary directory")
+        os.fstat(198)
+        return subprocess.Popen(command, env=env, pass_fds=(198,))
     return subprocess.Popen(command, env=env)
 
 
